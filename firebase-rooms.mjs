@@ -1,0 +1,82 @@
+import { firebaseConfig } from './firebase-config.mjs';
+import { makeMatch, act } from './game-engine.mjs';
+
+export async function openRooms() {
+  if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PASTE_')) {
+    throw Error('Online rooms need Firebase setup. Follow the included README.');
+  }
+  const sdk = 'https://www.gstatic.com/firebasejs/11.10.0/';
+  const [appApi, authApi, dbApi] = await Promise.all([
+    import(sdk + 'firebase-app.js'),
+    import(sdk + 'firebase-auth.js'),
+    import(sdk + 'firebase-firestore.js')
+  ]);
+  const app = appApi.getApps()[0] ?? appApi.initializeApp(firebaseConfig);
+  const auth = authApi.getAuth(app);
+  await authApi.setPersistence(auth, authApi.browserSessionPersistence);
+  await auth.authStateReady();
+  const user = auth.currentUser ?? (await authApi.signInAnonymously(auth)).user;
+  const db = dbApi.getFirestore(app);
+  const uid = user.uid;
+  const ref = code => dbApi.doc(db, 'colourLinkRooms', code);
+
+  function roomData(snapshot) {
+    if (!snapshot.exists()) throw Error('Room not found. Check the code.');
+    return snapshot.data();
+  }
+
+  return {
+    uid,
+    async create(preset) {
+      const code = Array.from(crypto.getRandomValues(new Uint8Array(5)),
+        byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
+      const data = { host: uid, guest: null, revision: 0, match: makeMatch(preset) };
+      await dbApi.runTransaction(db, async tx => {
+        const handle = ref(code);
+        if ((await tx.get(handle)).exists()) throw Error('Please try creating the room again.');
+        tx.set(handle, data);
+      });
+      return { code, data };
+    },
+    async join(code) {
+      const data = await dbApi.runTransaction(db, async tx => {
+        const handle = ref(code);
+        const room = roomData(await tx.get(handle));
+        if (room.host === uid) throw Error('Open a private browser window to join as Player 2.');
+        if (room.guest === uid) return room;
+        if (room.guest) throw Error('This room already has two players.');
+        const changes = { guest: uid, revision: room.revision + 1 };
+        tx.update(handle, changes);
+        return { ...room, ...changes };
+      });
+      return { code, data };
+    },
+    async load(code) {
+      return roomData(await dbApi.getDocFromServer(ref(code)));
+    },
+    watch(code, next, error) {
+      return dbApi.onSnapshot(ref(code), { includeMetadataChanges: true }, snapshot => {
+        if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) {
+          next(snapshot.exists() ? snapshot.data() : null);
+        }
+      }, error);
+    },
+    async move(code, revision, action) {
+      return dbApi.runTransaction(db, async tx => {
+        const handle = ref(code);
+        const room = roomData(await tx.get(handle));
+        const player = room.host === uid ? 1 : room.guest === uid ? 2 : 0;
+        if (!player || !room.guest) throw Error('Waiting for Player 2.');
+        if (room.revision !== revision) throw Error('The board changed. Try that move again.');
+        const error = act(room, player, action);
+        if (error) throw Error(error);
+        const changes = { match: room.match, revision: room.revision + 1 };
+        tx.update(handle, changes);
+        return { ...room, ...changes };
+      });
+    },
+    async close(code) {
+      await dbApi.deleteDoc(ref(code));
+    }
+  };
+}
