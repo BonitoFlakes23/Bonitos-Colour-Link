@@ -422,7 +422,7 @@
   function start() {
     dailyStartedAt = dailyFinishedMs = null;
     const solo = ui.mode.value === 'daily' || ui.mode.value === 'practice';
-    const avatars = { p1: solo ? ui.soloAvatar.value : ui.avatar1.value, p2: ui.avatar2.value };
+    const avatars = { p1: ui.soloAvatar.value, p2: ui.avatar2.value };
     if (ui.mode.value === 'daily') {
       state = ColourLink.makeDaily(ColourLink.dailyDate(), avatars);
       dailyStartedAt = performance.now();
@@ -622,12 +622,18 @@
       ui.dailyBest.textContent = best ? 'Personal best · ' + formatDailyScore(best)
         : 'Score order: fewest undos, then moves, then route squares.';
     }
-    const solo = practice || dailySetup || practiceSetup;
-    ui.soloProfile.hidden = !solo;
-    ui.gameHeader.classList.toggle('solo-header', solo);
-    ui.arena.classList.toggle('solo-arena', solo);
-    ui.seat1.hidden = ui.seat2.hidden = solo;
-    if (solo) renderPortrait(ui.soloPortrait, ui.soloAvatar.value, 'fox');
+     const waitingForOpponent = Boolean(online && !online.ready);
+    const showProfile = setup || waitingForOpponent || practice;
+
+    ui.soloProfile.hidden = !showProfile;
+    ui.gameHeader.classList.toggle('solo-header', showProfile);
+    ui.arena.classList.toggle('solo-arena', showProfile);
+    ui.seat1.hidden = ui.seat2.hidden = showProfile;
+    ui.board.closest('.board-panel').hidden = setup || waitingForOpponent;
+
+    if (showProfile) {
+      renderPortrait(ui.soloPortrait, ui.soloAvatar.value, 'fox');
+    }
     const finishedSeries = over && !practice && ColourLink.seriesOver(state);
     const p1 = state.series.p1;
     const p2 = state.series.p2;
@@ -715,7 +721,7 @@
       const links = ColourLink.linkLetters(state);
       const connected = links.filter(letter => ColourLink.complete(state, letter)).length;
       const recap = links.length ? ' ' + connected + ' of ' + links.length + ' pairs linked.' : '';
-      const score = practice ? '' : ' Score: ' + p1 + '–' + p2 + '.';
+      const score = practice ? '' : ' Score: ' + p1 + '�? + p2 + '.';
       ui.status.textContent = state.result + recap + score + (online?.player === 2 ? ' Player 1 can start a rematch.' : '');
     } else {
       ui.status.textContent = onlineSetup ? 'Create a room or enter your opponent’s code.' : dailySetup ? 'Solve a shared, untimed puzzle. A new board arrives at midnight UTC.' : practiceSetup ? 'Solve a prebuilt X and Y board at your own pace.' : setupStatus;
@@ -727,7 +733,7 @@
         const done = ColourLink.complete(state, letter);
         chip.className = 'link-chip';
         chip.classList.toggle('active-link', letter === state.active);
-        chip.textContent = letter + (done ? ' ✓' : letter === state.active
+        chip.textContent = letter + (done ? ' �? : letter === state.active
           ? ' · ' + (state.routes[letter]?.length ?? 0) + ' / 6 squares minimum' : ' · unlinked');
         return chip;
       }));
@@ -901,7 +907,7 @@
     update();
     try {
       const rooms = await backend();
-      const session = joining ? await rooms.join(code, ui.avatar2.value) : await rooms.create(ui.preset.value, ui.avatar1.value, selectedLayout(), ui.sizeFilter.value, Number(ui.seriesLength.value), ui.timerPreset.value);
+      const session = joining ? await rooms.join(code, ui.soloAvatar.value) : await rooms.create(ui.preset.value, ui.soloAvatar.value, selectedLayout(), ui.sizeFilter.value, Number(ui.seriesLength.value), ui.timerPreset.value);
       trackRoom(rooms, session.code, session.data);
     } catch (error) {
       update(roomError(error));
@@ -1072,9 +1078,9 @@
     ['👍', 'Thumbs up'], ['👎', 'Thumbs down'], ['👋', 'Wave'], ['👏', 'Clap'],
     ['🙌', 'Hands up'], ['🤝', 'Handshake'], ['🙏', 'Thanks'], ['✌️', 'Peace'],
     ['💪', 'Strength'], ['👀', 'Eyes'], ['❤️', 'Heart'], ['💚', 'Green heart'],
-    ['🎉', 'Celebrate'], ['🏆', 'Trophy'], ['🔥', 'Fire'], ['✨', 'Sparkles'],
-    ['✅', 'Check mark'], ['❌', 'Cross mark'], ['💯', 'One hundred'], ['💡', 'Idea'],
-    ['🎯', 'Bullseye'], ['⏳', 'Hourglass'], ['🧩', 'Puzzle'], ['🎮', 'Game controller'],
+    ['🎉', 'Celebrate'], ['🏆', 'Trophy'], ['🔥', 'Fire'], ['�?, 'Sparkles'],
+    ['�?, 'Check mark'], ['�?, 'Cross mark'], ['💯', 'One hundred'], ['💡', 'Idea'],
+    ['🎯', 'Bullseye'], ['�?, 'Hourglass'], ['🧩', 'Puzzle'], ['🎮', 'Game controller'],
     ['🦊', 'Fox'], ['🐱', 'Cat'], ['🐼', 'Panda'], ['🐸', 'Frog'],
     ['🐵', 'Monkey'], ['🦁', 'Lion'], ['🐧', 'Penguin'], ['🐶', 'Dog']
   ];
@@ -1220,7 +1226,7 @@
     if (!code) return;
     connecting = true;
     ui.mode.value = 'online';
-    update('Rejoining your room…');
+    update('Rejoining your room�?);
     try {
       const rooms = await backend();
       trackRoom(rooms, code, await rooms.load(code));
