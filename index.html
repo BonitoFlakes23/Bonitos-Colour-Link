@@ -249,20 +249,20 @@
             <p>Use clicks or taps, or use the arrow keys to move around the board and Enter or Space to select a square.</p>
           </details>
         </aside>
-        <div class="board-toolbar">
+        <div class="board-toolbar" id="boardToolbar" hidden>
           <p id="boardName" hidden></p>
           <p id="roundLabel" hidden></p>
           <div id="linkChecklist" aria-label="Link checklist" hidden></div>
           <p id="clock" role="timer" aria-label="Time remaining" hidden></p>
           <div id="letters" aria-label="Choose a letter" role="group" hidden></div>
         </div>
-          <div class="seat" id="seat1"><img class="avatar" alt=""><strong>Player 1</strong><small class="series-score" id="score1" hidden></small><small id="seatStatus1"></small><label class="portrait-picker" id="avatarPicker1">Portrait<select id="avatar1" aria-label="Player 1 portrait"></select></label></div>
-        <section class="panel board-panel" aria-label="Game board">
+          <div class="seat" id="seat1" hidden><img class="avatar" alt=""><strong>Player 1</strong><small class="series-score" id="score1" hidden></small><small id="seatStatus1"></small><label class="portrait-picker" id="avatarPicker1">Portrait<select id="avatar1" aria-label="Player 1 portrait"></select></label></div>
+        <section class="panel board-panel" id="boardPanel" aria-label="Game board" hidden>
           <div class="board" id="board" role="group" aria-label="9 by 9 grid">
             <svg id="lines" viewBox="0 0 9 9" preserveAspectRatio="none" aria-hidden="true"></svg>
           </div>
         </section>
-          <div class="seat" id="seat2"><img class="avatar" alt=""><strong>Player 2</strong><small class="series-score" id="score2" hidden></small><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
+          <div class="seat" id="seat2" hidden><img class="avatar" alt=""><strong>Player 2</strong><small class="series-score" id="score2" hidden></small><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
       </div>
       <section id="chat" class="panel chat" hidden>
         <h2>Room chat</h2>
@@ -292,7 +292,7 @@
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'mode', 'modePicker',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'dailyStats', 'dailyBest', 'arena', 'gameHeader', 'soloProfile', 'soloPortrait', 'soloAvatar', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'dailyStats', 'dailyBest', 'boardPanel', 'boardToolbar', 'arena', 'gameHeader', 'soloProfile', 'soloPortrait', 'soloAvatar', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
   for (const label of new Set(layouts.map(dimensions))) {
@@ -421,8 +421,8 @@
 
   function start() {
     dailyStartedAt = dailyFinishedMs = null;
-    const solo = ui.mode.value === 'daily' || ui.mode.value === 'practice';
     const avatars = { p1: ui.soloAvatar.value, p2: ui.avatar2.value };
+    ui.avatar1.value = avatars.p1;
     if (ui.mode.value === 'daily') {
       state = ColourLink.makeDaily(ColourLink.dailyDate(), avatars);
       dailyStartedAt = performance.now();
@@ -622,16 +622,17 @@
       ui.dailyBest.textContent = best ? 'Personal best · ' + formatDailyScore(best)
         : 'Score order: fewest undos, then moves, then route squares.';
     }
-     const waitingForOpponent = Boolean(online && !online.ready);
-    const showProfile = setup || waitingForOpponent || practice;
-
+    const waitingForOpponent = Boolean(online && !online.ready);
+    const showBoard = !setup && !waitingForOpponent;
+    const showProfile = !showBoard || practice;
     ui.soloProfile.hidden = !showProfile;
+    ui.soloAvatar.disabled = waitingForOpponent;
     ui.gameHeader.classList.toggle('solo-header', showProfile);
-    ui.arena.classList.toggle('solo-arena', showProfile);
+    ui.arena.classList.toggle('solo-arena', practice);
+    ui.boardPanel.hidden = ui.boardToolbar.hidden = !showBoard;
     ui.seat1.hidden = ui.seat2.hidden = showProfile;
-    ui.board.closest('.board-panel').hidden = setup || waitingForOpponent;
-
     if (showProfile) {
+      if (waitingForOpponent) ui.soloAvatar.value = state.avatars['p' + online.player];
       renderPortrait(ui.soloPortrait, ui.soloAvatar.value, 'fox');
     }
     const finishedSeries = over && !practice && ColourLink.seriesOver(state);
@@ -721,7 +722,7 @@
       const links = ColourLink.linkLetters(state);
       const connected = links.filter(letter => ColourLink.complete(state, letter)).length;
       const recap = links.length ? ' ' + connected + ' of ' + links.length + ' pairs linked.' : '';
-      const score = practice ? '' : ' Score: ' + p1 + '�? + p2 + '.';
+      const score = practice ? '' : ' Score: ' + p1 + '–' + p2 + '.';
       ui.status.textContent = state.result + recap + score + (online?.player === 2 ? ' Player 1 can start a rematch.' : '');
     } else {
       ui.status.textContent = onlineSetup ? 'Create a room or enter your opponent’s code.' : dailySetup ? 'Solve a shared, untimed puzzle. A new board arrives at midnight UTC.' : practiceSetup ? 'Solve a prebuilt X and Y board at your own pace.' : setupStatus;
@@ -733,7 +734,7 @@
         const done = ColourLink.complete(state, letter);
         chip.className = 'link-chip';
         chip.classList.toggle('active-link', letter === state.active);
-        chip.textContent = letter + (done ? ' �? : letter === state.active
+        chip.textContent = letter + (done ? ' ✓' : letter === state.active
           ? ' · ' + (state.routes[letter]?.length ?? 0) + ' / 6 squares minimum' : ' · unlinked');
         return chip;
       }));
@@ -1078,9 +1079,9 @@
     ['👍', 'Thumbs up'], ['👎', 'Thumbs down'], ['👋', 'Wave'], ['👏', 'Clap'],
     ['🙌', 'Hands up'], ['🤝', 'Handshake'], ['🙏', 'Thanks'], ['✌️', 'Peace'],
     ['💪', 'Strength'], ['👀', 'Eyes'], ['❤️', 'Heart'], ['💚', 'Green heart'],
-    ['🎉', 'Celebrate'], ['🏆', 'Trophy'], ['🔥', 'Fire'], ['�?, 'Sparkles'],
-    ['�?, 'Check mark'], ['�?, 'Cross mark'], ['💯', 'One hundred'], ['💡', 'Idea'],
-    ['🎯', 'Bullseye'], ['�?, 'Hourglass'], ['🧩', 'Puzzle'], ['🎮', 'Game controller'],
+    ['🎉', 'Celebrate'], ['🏆', 'Trophy'], ['🔥', 'Fire'], ['✨', 'Sparkles'],
+    ['✅', 'Check mark'], ['❌', 'Cross mark'], ['💯', 'One hundred'], ['💡', 'Idea'],
+    ['🎯', 'Bullseye'], ['⏳', 'Hourglass'], ['🧩', 'Puzzle'], ['🎮', 'Game controller'],
     ['🦊', 'Fox'], ['🐱', 'Cat'], ['🐼', 'Panda'], ['🐸', 'Frog'],
     ['🐵', 'Monkey'], ['🦁', 'Lion'], ['🐧', 'Penguin'], ['🐶', 'Dog']
   ];
@@ -1226,7 +1227,7 @@
     if (!code) return;
     connecting = true;
     ui.mode.value = 'online';
-    update('Rejoining your room�?);
+    update('Rejoining your room…');
     try {
       const rooms = await backend();
       trackRoom(rooms, code, await rooms.load(code));
