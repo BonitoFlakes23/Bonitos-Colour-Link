@@ -868,6 +868,7 @@
     ui.archive.hidden = !dailySetup || !archiveOpen;
     ui.joinPicker.hidden = ui.joinRoom.hidden = !onlineSetup;
     ui.backToSetup.hidden = setup || Boolean(online);
+    ui.backToSetup.textContent = daily && over ? 'Check out the archive' : 'Back to setup';
     ui.leaveRoom.hidden = !online;
     ui.roomInfo.hidden = !online || online.ready;
     if (ui.roomCode.value !== (online?.code ?? '')) {
@@ -1222,6 +1223,14 @@
   ui.backToSetup.addEventListener('click', () => {
     if (online || state.phase === 'setup') return;
     if (state.phase !== 'over' && !confirm('End this local match and return to setup?')) return;
+    if (state.daily && state.phase === 'over') {
+      mode = 'daily';
+      archiveOpen = true;
+      resetToSetup();
+      const entry = ui.archiveList.firstElementChild?.firstElementChild;
+      (entry ?? ui.archiveToggle).focus();
+      return;
+    }
     resetToSetup();
     modeTabs.find(tab => tab.dataset.mode === mode)?.focus();
   });
