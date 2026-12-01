@@ -17,7 +17,7 @@
   .layout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   .arena { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(58px, 130px) minmax(0, 540px) minmax(58px, 130px); justify-content: center; align-items: center; gap: clamp(5px, 2vw, 22px); }
   .seat { text-align: center; color: #b7c3d9; border: 2px solid transparent; border-radius: 14px; padding: 8px 3px; }
-  .seat .avatar { display: grid; place-items: center; background: #33425a; font-size: clamp(1.25rem, 5vw, 2.8rem); width: min(100%, 76px); aspect-ratio: 1; margin: 0 auto 6px; border-radius: 50%; }
+  .seat .avatar { display: block; object-fit: cover; background: #33425a; width: min(100%, 76px); aspect-ratio: 1; margin: 0 auto 6px; border-radius: 50%; border: 1px solid #53667c; box-shadow: 0 3px 9px #0007; }
   .seat strong, .seat small { display: block; }
   .seat small { min-height: 2.5em; margin-top: 3px; }
   .seat.current { border-color: var(--seat); color: #fff; box-shadow: 0 0 20px color-mix(in srgb, var(--seat) 43%, transparent); }
@@ -213,13 +213,13 @@
           <p id="clock" role="timer" aria-label="Time remaining" hidden></p>
           <div id="letters" aria-label="Choose a letter" role="group" hidden></div>
         </div>
-          <div class="seat" id="seat1"><span class="avatar" aria-hidden="true"></span><strong>Player 1</strong><small class="series-score" id="score1" hidden></small><small id="seatStatus1"></small><label class="portrait-picker" id="avatarPicker1">Portrait<select id="avatar1" aria-label="Player 1 portrait"></select></label></div>
+          <div class="seat" id="seat1"><img class="avatar" alt=""><strong>Player 1</strong><small class="series-score" id="score1" hidden></small><small id="seatStatus1"></small><label class="portrait-picker" id="avatarPicker1">Portrait<select id="avatar1" aria-label="Player 1 portrait"></select></label></div>
         <section class="panel board-panel" aria-label="Game board">
           <div class="board" id="board" role="group" aria-label="9 by 9 grid">
             <svg id="lines" viewBox="0 0 9 9" preserveAspectRatio="none" aria-hidden="true"></svg>
           </div>
         </section>
-          <div class="seat" id="seat2"><span class="avatar" aria-hidden="true"></span><strong>Player 2</strong><small class="series-score" id="score2" hidden></small><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
+          <div class="seat" id="seat2"><img class="avatar" alt=""><strong>Player 2</strong><small class="series-score" id="score2" hidden></small><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
       </div>
       <section id="chat" class="panel chat" hidden>
         <h2>Room chat</h2>
@@ -241,7 +241,7 @@
 <script src="./game-engine.js?v=series2"></script>
 <script>
   'use strict';
-  const { size: defaultSize, layouts, letters, animals, adjacent, makeMatch, act } = ColourLink;
+  const { size: defaultSize, layouts, letters, adjacent, makeMatch, act } = ColourLink;
   const alphabet = letters;
   const palette = ['#ff8b89', '#ffc569', '#fde56f', '#a8e379', '#86e4c7', '#76ccff', '#bfa5ff', '#f4a8d1'];
   const ui = Object.fromEntries(
@@ -292,10 +292,26 @@
   let pausedAt = null;
   let stroke = null;
   let suppressClick = false;
-  for (const [key, emoji] of Object.entries(animals)) {
-    const label = emoji + ' ' + key[0].toUpperCase() + key.slice(1);
-    ui.avatar1.add(new Option(label, key));
-    ui.avatar2.add(new Option(label, key));
+  const portraits = {
+    fox: 'Fox', cat: 'Cat', panda: 'Panda', frog: 'Frog',
+    koala: 'Koala', rabbit: 'Rabbit', owl: 'Owl', redpanda: 'Red panda',
+    shiba: 'Shiba', penguin: 'Penguin', tiger: 'Tiger', axolotl: 'Axolotl',
+    lion: 'Lion', elephant: 'Elephant', giraffe: 'Giraffe', zebra: 'Zebra',
+    rhino: 'Rhino', hippo: 'Hippo', monkey: 'Monkey', meerkat: 'Meerkat',
+    maya: 'Maya', finn: 'Finn', mei: 'Mei', jules: 'Jules',
+    noor: 'Noor', theo: 'Theo', amara: 'Amara', luca: 'Luca'
+  };
+  for (const picker of [ui.avatar1, ui.avatar2]) {
+    const groups = ['Animals', 'People'].map(label => {
+      const group = document.createElement('optgroup');
+      group.label = label;
+      picker.append(group);
+      return group;
+    });
+    Object.entries(portraits).forEach(([key, name], index) => {
+      groups[index < 20 ? 0 : 1].append(new Option(name, key));
+    });
+    picker.value = 'fox';
   }
   ui.avatar2.value = 'panda';
   const letterButtons = new Map(letters.map(letter => {
@@ -432,8 +448,13 @@
     }
     for (const player of [1, 2]) {
       const avatar = !online ? ui['avatar' + player].value : state.avatars['p' + player];
-      ui['seat' + player].querySelector('.avatar').textContent = animals[avatar] ?? '🐾';
-      ui['seat' + player].querySelector('.avatar').title = avatar ?? '';
+      const key = Object.hasOwn(portraits, avatar) ? avatar : (player === 1 ? 'fox' : 'panda');
+      const image = ui['seat' + player].querySelector('.avatar');
+      const source = './portraits/' + key + '.webp';
+      if (image.getAttribute('src') !== source) {
+        image.src = source;
+        image.alt = portraits[key] + ' portrait';
+      }
       ui['score' + player].hidden = setup;
       ui['score' + player].textContent = state.series['p' + player] + ' round wins';
       const current = (placing || solving) && canStart() && state.player === player;
