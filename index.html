@@ -133,7 +133,7 @@
   #pass:not(:disabled) { border-color: #8fe6ca; }
   .cell.pending-placement .token { outline: 2px dashed #153e5e; outline-offset: 2px; }
   #endTurn { order: -1; }
-  #emojiPicker { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  #emojiPicker { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; max-height: 9rem; overflow: auto; }
   #emojiPicker button { padding: 3px 6px; }
   #emojiToggle { padding-inline: 8px; }
 </style>
@@ -394,13 +394,80 @@
     cells.find(cell => !cell.disabled)?.focus();
   }
 
+  let effectsContext;
+  let markerNoise;
+  let lastMarker = -Infinity;
+
+  function unlockEffects() {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    try {
+      effectsContext ??= new AudioContext();
+      if (effectsContext.state === 'suspended') effectsContext.resume().catch(() => {});
+    } catch { /* Audio is optional. */ }
+  }
+
+  document.addEventListener('click', unlockEffects, { once: true });
+  document.addEventListener('keydown', unlockEffects, { once: true });
+
+  function playPlacement() {
+    const context = effectsContext;
+    if (context?.state !== 'running') return;
+    const time = context.currentTime;
+    const tap = context.createOscillator();
+    const envelope = context.createGain();
+    tap.type = 'triangle';
+    tap.frequency.setValueAtTime(420, time);
+    tap.frequency.exponentialRampToValueAtTime(125, time + .055);
+    envelope.gain.setValueAtTime(.0001, time);
+    envelope.gain.exponentialRampToValueAtTime(.075, time + .006);
+    envelope.gain.exponentialRampToValueAtTime(.0001, time + .075);
+    tap.connect(envelope).connect(context.destination);
+    tap.start(time);
+    tap.stop(time + .08);
+  }
+
+  function playMarker() {
+    const context = effectsContext;
+    if (context?.state !== 'running') return;
+    const time = context.currentTime;
+    if (time - lastMarker < .065) return;
+    lastMarker = time;
+    if (!markerNoise) {
+      markerNoise = context.createBuffer(1, Math.ceil(context.sampleRate * .085), context.sampleRate);
+      const samples = markerNoise.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    }
+    const scratch = context.createBufferSource();
+    scratch.buffer = markerNoise;
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1650;
+    filter.Q.value = .8;
+    const envelope = context.createGain();
+    envelope.gain.setValueAtTime(.0001, time);
+    envelope.gain.exponentialRampToValueAtTime(.035, time + .012);
+    envelope.gain.exponentialRampToValueAtTime(.0001, time + .08);
+    scratch.connect(filter).connect(envelope).connect(context.destination);
+    scratch.start(time);
+  }
+
+  function isNewPlacement(before, after) {
+    return before.phase === 'place' && after.phase === 'place' &&
+      before.player === after.player && before.pairIndex === after.pairIndex &&
+      after.pending.length > before.pending.length;
+  }
+
   function perform(type, extra = {}) {
+    if (type === 'cell') unlockEffects();
     if (online) return void sendAction(type, extra);
     if (state.phase !== 'place' && state.phase !== 'solve') return;
     if (pausedAt !== null) return;
+    const before = { phase: state.phase, player: state.player, pairIndex: state.pairIndex, pending: [...state.pending] };
     const room = { match: state };
     const error = act(room, state.player, { type, ...extra });
     state = room.match;
+    if (!error && isNewPlacement(before, state)) playPlacement();
     update(error);
     if (state.phase === 'over') ui.play.focus();
   }
@@ -602,10 +669,24 @@
     return backendPromise;
   }
 
+  function hasNewRouteSegment(before, after) {
+    if (before.phase !== 'solve' || before.player !== after.player ||
+        (after.phase !== 'solve' && after.phase !== 'over')) return false;
+    return Object.entries(after.routes).some(([letter, path]) => {
+      const previous = before.routes[letter] ?? [];
+      return path.some((cell, index) => index > 0 && cell !== previous[index]);
+    });
+  }
+
   function applySnapshot(data) {
     if (data.revision <= online.revision) return;
+    const hadSnapshot = online.revision >= 0;
     online.revision = data.revision;
     online.ready = Boolean(data.guest);
+    if (hadSnapshot && isNewPlacement(state, data.match)) playPlacement();
+    if (hadSnapshot && online.player !== state.player && hasNewRouteSegment(state, data.match)) {
+      playMarker();
+    }
     state = data.match;
     update();
   }
@@ -812,10 +893,23 @@
     ui.emojiPicker.hidden = !ui.emojiPicker.hidden;
     ui.emojiToggle.setAttribute('aria-expanded', String(!ui.emojiPicker.hidden));
   });
-  for (const [emoji, label] of [['😀', 'Smile'], ['😂', 'Laugh'], ['😮', 'Surprised'],
-      ['🤔', 'Thinking'], ['😅', 'Grinning with sweat'], ['🎉', 'Celebrate'],
-      ['👍', 'Thumbs up'], ['👋', 'Wave'], ['❤️', 'Heart'], ['🔥', 'Fire'],
-      ['👏', 'Clap'], ['😎', 'Cool']]) {
+  const chatEmojis = [
+    ['😀', 'Smile'], ['😄', 'Grin'], ['😂', 'Laugh'], ['🤣', 'Rolling laugh'],
+    ['😊', 'Happy'], ['😅', 'Nervous laugh'], ['😉', 'Wink'], ['😎', 'Cool'],
+    ['😍', 'Heart eyes'], ['🤩', 'Star eyes'], ['🤔', 'Thinking'], ['🧐', 'Inspecting'],
+    ['😮', 'Surprised'], ['😬', 'Grimace'], ['😐', 'Neutral'], ['🙃', 'Upside down'],
+    ['🥲', 'Smiling tear'], ['😭', 'Crying'], ['😤', 'Determined'], ['😴', 'Sleepy'],
+    ['😇', 'Halo'], ['🤯', 'Mind blown'], ['🫠', 'Melting'], ['🤫', 'Shushing'],
+    ['👍', 'Thumbs up'], ['👎', 'Thumbs down'], ['👋', 'Wave'], ['👏', 'Clap'],
+    ['🙌', 'Hands up'], ['🤝', 'Handshake'], ['🙏', 'Thanks'], ['✌️', 'Peace'],
+    ['💪', 'Strength'], ['👀', 'Eyes'], ['❤️', 'Heart'], ['💚', 'Green heart'],
+    ['🎉', 'Celebrate'], ['🏆', 'Trophy'], ['🔥', 'Fire'], ['✨', 'Sparkles'],
+    ['✅', 'Check mark'], ['❌', 'Cross mark'], ['💯', 'One hundred'], ['💡', 'Idea'],
+    ['🎯', 'Bullseye'], ['⏳', 'Hourglass'], ['🧩', 'Puzzle'], ['🎮', 'Game controller'],
+    ['🦊', 'Fox'], ['🐱', 'Cat'], ['🐼', 'Panda'], ['🐸', 'Frog'],
+    ['🐵', 'Monkey'], ['🦁', 'Lion'], ['🐧', 'Penguin'], ['🐶', 'Dog']
+  ];
+  for (const [emoji, label] of chatEmojis) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'action';
@@ -884,6 +978,7 @@
   }
 
   ui.board.addEventListener('pointerdown', event => {
+    unlockEffects();
     if (!event.isPrimary || event.button !== 0 || state.phase !== 'solve' || sending ||
         (online && online.player !== state.player)) return;
     const cell = event.target.closest('.cell');
@@ -910,6 +1005,7 @@
       const path = [...stroke.cells, next];
       if (act(draft, state.player, { type: 'stroke', cells: path })) break;
       stroke.cells = path;
+      playMarker();
       drawRoutes(draft.match);
       if (next === index || draft.match.phase === 'over') break;
     }
