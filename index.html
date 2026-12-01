@@ -137,6 +137,8 @@
   #emojiPicker { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; max-height: 9rem; overflow: auto; }
   #emojiPicker button { padding: 3px 6px; }
   #emojiToggle { padding-inline: 8px; }
+  .daily-score { flex-basis: 100%; margin: 0; font-variant-numeric: tabular-nums; }
+  #dailyStats { color: #8fe6ca; font-weight: 750; }
 </style>
 </head>
 <body>
@@ -199,7 +201,7 @@
             <div id="layoutPreview" role="img" aria-label="Board preview" hidden></div>
           </section>
           <label class="field" id="modePicker">Play mode
-            <select id="mode"><option value="local">Same device</option><option value="online">Online room</option><option value="practice">Solo practice</option></select>
+            <select id="mode"><option value="local">Same device</option><option value="online">Online room</option><option value="practice">Solo practice</option><option value="daily">C-Linkle</option></select>
           </label>
           <label class="field" id="joinPicker" hidden>Join a friend's room
             <input id="roomInput" maxlength="10" autocomplete="off" placeholder="Room code">
@@ -217,6 +219,8 @@
             <button class="action" id="giveUp" hidden>Concede challenge</button>
             <button class="action" id="pause" hidden>Pause</button>
           </div>
+          <p id="dailyStats" class="daily-score" hidden></p>
+          <p id="dailyBest" class="daily-score" hidden></p>
           <p class="feedback" id="feedback" role="status"></p>
           <details>
             <summary>How to play</summary>
@@ -261,7 +265,7 @@
   <h2>Paused</h2>
   <form method="dialog" class="controls"><button class="action primary">Resume</button></form>
 </dialog>
-<script src="./game-engine.js?v=rect1"></script>
+<script src="./game-engine.js?v=daily1"></script>
 <script>
   'use strict';
   const { size: defaultSize, layouts, dimensions, letters, adjacent, makeMatch, act } = ColourLink;
@@ -270,7 +274,7 @@
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'mode', 'modePicker',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'dailyStats', 'dailyBest', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
   for (const label of new Set(layouts.map(dimensions))) {
@@ -395,11 +399,16 @@
   }
 
   function start() {
-    state = makeMatch(ui.mode.value === 'practice' ? 'xy' : ui.preset.value, { p1: ui.avatar1.value, p2: ui.avatar2.value }, Date.now(), state, selectedLayout(), { p1: 0, p2: 0, round: 1, length: Number(ui.seriesLength.value) }, ui.sizeFilter.value, ui.timerPreset.value);
-    if (ui.mode.value === 'practice') {
-      state.practice = true;
-      state.phase = 'solve';
-      state.deadline = null;
+    const avatars = { p1: ui.avatar1.value, p2: ui.avatar2.value };
+    if (ui.mode.value === 'daily') {
+      state = ColourLink.makeDaily(ColourLink.dailyDate(), avatars);
+    } else {
+      state = makeMatch(ui.mode.value === 'practice' ? 'xy' : ui.preset.value, avatars, Date.now(), state, selectedLayout(), { p1: 0, p2: 0, round: 1, length: Number(ui.seriesLength.value) }, ui.sizeFilter.value, ui.timerPreset.value);
+      if (ui.mode.value === 'practice') {
+        state.practice = true;
+        state.phase = 'solve';
+        state.deadline = null;
+      }
     }
     pickedLetter = '';
     update();
@@ -496,6 +505,35 @@
       after.pending.length > before.pending.length;
   }
 
+  let dailyBest;
+  let dailyBestDate;
+
+  function bestForDate(date) {
+    if (dailyBestDate !== date) {
+      dailyBestDate = date;
+      dailyBest = null;
+      try {
+        const saved = JSON.parse(localStorage.getItem('colourLinkDaily:' + date));
+        if (saved && ['moves', 'undos', 'squares'].every(key => Number.isInteger(saved[key]) && saved[key] >= 0)) {
+          dailyBest = saved;
+        }
+      } catch {}
+    }
+    return dailyBest;
+  }
+
+  function recordDailyScore(game) {
+    const score = ColourLink.dailyScore(game);
+    const previous = bestForDate(game.daily.date);
+    if (previous && ColourLink.compareDailyScores(score, previous) >= 0) return;
+    dailyBest = score;
+    try { localStorage.setItem('colourLinkDaily:' + game.daily.date, JSON.stringify(score)); } catch {}
+  }
+
+  function formatDailyScore(score) {
+    return score.moves + ' moves · ' + score.undos + ' undos · ' + score.squares + ' route squares';
+  }
+
   function perform(type, extra = {}) {
     if (type === 'cell') unlockEffects();
     if (online) return void sendAction(type, extra);
@@ -505,6 +543,7 @@
     const room = { match: state };
     const error = act(room, state.player, { type, ...extra });
     state = room.match;
+    if (!error && state.daily && state.phase === 'over') recordDailyScore(state);
     if (!error && isNewPlacement(before, state)) playPlacement();
     update(error);
     if (state.phase === 'over') ui.play.focus();
@@ -532,12 +571,22 @@
     const setup = state.phase === 'setup';
     const deciding = placing && ColourLink.canChallenge(state);
     const practice = Boolean(state.practice);
+    const daily = state.daily;
+    const dailySetup = setup && ui.mode.value === 'daily';
     const practiceSetup = setup && ui.mode.value === 'practice';
+    ui.dailyStats.hidden = !daily;
+    ui.dailyBest.hidden = !daily && !dailySetup;
+    if (daily) ui.dailyStats.textContent = formatDailyScore(ColourLink.dailyScore(state));
+    if (daily || dailySetup) {
+      const best = bestForDate(daily?.date ?? ColourLink.dailyDate());
+      ui.dailyBest.textContent = best ? 'Personal best · ' + formatDailyScore(best)
+        : 'Score order: fewest undos, then moves, then route squares.';
+    }
     const finishedSeries = over && !practice && ColourLink.seriesOver(state);
     const p1 = state.series.p1;
     const p2 = state.series.p2;
     ui.roundLabel.hidden = setup;
-    ui.roundLabel.textContent = practice ? 'Solo practice' : finishedSeries
+    ui.roundLabel.textContent = daily ? 'C-Linkle · ' + daily.date + ' UTC' : practice ? 'Solo practice' : finishedSeries
       ? (p1 === p2 ? 'Series drawn' : 'Player ' + (p1 > p2 ? 1 : 2) + ' wins the series')
       : 'Round ' + state.series.round + ' of ' + state.series.length;
     const layout = layouts[state.layout];
@@ -559,13 +608,13 @@
     ui.roomSeat.textContent = online ? 'You are Player ' + online.player : '';
     ui.boardPicker.hidden = !setup && !(over && (!online || online.player === 1));
     ui.play.hidden = !setup && !(over && (!online || online.player === 1));
-    ui.layoutPicker.hidden = ui.boardPicker.hidden;
+    ui.layoutPicker.hidden = ui.boardPicker.hidden || Boolean(daily) || dailySetup;
     ui.boardPicker.hidden ||= practice;
-    ui.boardPicker.hidden ||= practiceSetup;
-    ui.timerPicker.hidden = practice || practiceSetup || (!setup && !(finishedSeries && (!online || online.player === 1)));
-    ui.seriesPicker.hidden = practice || practiceSetup || (!setup && !(finishedSeries && (!online || online.player === 1)));
+    ui.boardPicker.hidden ||= practiceSetup || dailySetup;
+    ui.timerPicker.hidden = practice || practiceSetup || dailySetup || (!setup && !(finishedSeries && (!online || online.player === 1)));
+    ui.seriesPicker.hidden = practice || practiceSetup || dailySetup || (!setup && !(finishedSeries && (!online || online.player === 1)));
     ui.play.disabled = ui.joinRoom.disabled = connecting;
-    ui.play.textContent = practice && over ? 'Next puzzle' : practiceSetup ? 'Start practice' : over ? (finishedSeries ? 'New series' : 'Next round') : onlineSetup ? 'Create room' : 'Play';
+    ui.play.textContent = daily && over ? 'Retry C-Linkle' : dailySetup ? 'Play C-Linkle' : practice && over ? 'Next puzzle' : practiceSetup ? 'Start practice' : over ? (finishedSeries ? 'New series' : 'Next round') : onlineSetup ? 'Create room' : 'Play';
     const showingChat = Boolean(online?.ready);
     ui.chat.hidden = ui.chatToggle.hidden = !showingChat;
     ui.playArea.classList.toggle('with-chat', showingChat);
@@ -609,7 +658,7 @@
     ui.heading.textContent = placing ? 'Player ' + state.player + ' to place'
       : solving ? 'Player ' + state.player + ' to solve'
       : over ? (state.winner ? 'Player ' + state.winner + ' wins' : 'Draw') : 'Set up a match';
-    if (practice) ui.heading.textContent = over ? 'Puzzle complete' : 'Link X and Y';
+    if (practice) ui.heading.textContent = over ? 'Puzzle complete' : daily ? 'Link all four pairs' : 'Link X and Y';
     if (online && !online.ready) {
       ui.heading.textContent = 'Waiting for Player 2';
       ui.status.textContent = 'Share the room code with your opponent.';
@@ -629,7 +678,7 @@
       const score = practice ? '' : ' Score: ' + p1 + '–' + p2 + '.';
       ui.status.textContent = state.result + recap + score + (online?.player === 2 ? ' Player 1 can start a rematch.' : '');
     } else {
-      ui.status.textContent = onlineSetup ? 'Create a room or enter your opponent’s code.' : practiceSetup ? 'Solve a prebuilt X and Y board at your own pace.' : setupStatus;
+      ui.status.textContent = onlineSetup ? 'Create a room or enter your opponent’s code.' : dailySetup ? 'Solve a shared, untimed puzzle. A new board arrives at midnight UTC.' : practiceSetup ? 'Solve a prebuilt X and Y board at your own pace.' : setupStatus;
     }
     ui.linkChecklist.hidden = !solving && !(over && Object.keys(state.routes).length);
     if (!ui.linkChecklist.hidden) {

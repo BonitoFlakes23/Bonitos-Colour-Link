@@ -128,6 +128,95 @@ globalThis.ColourLink = (() => {
     return game;
   }
 
+  function dailyDate(now = Date.now()) {
+    return new Date(now).toISOString().slice(0, 10);
+  }
+
+  function makeDaily(date, avatars) {
+    // Derive every choice from the UTC date so the puzzle is shared.
+    let seed = 2166136261;
+    for (const char of date) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0;
+    function random(bound) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor(seed / 4294967296 * bound);
+    }
+
+    const layout = random(layouts.length);
+    const game = makeMatch('empty', avatars, 0, null, layout);
+    const width = layouts[layout].size;
+    const available = game.board.flatMap((cell, index) => cell === null ? [index] : []);
+    const reserved = layout === 21
+      ? { X: [11,12,13,14,15,16,17,26,35,44,53,62,71,80,89,88],
+          Y: [24,23,22,21,20,19,18,27,36,45,54,63,72,73] }
+      : {};
+    const used = new Set(Object.values(reserved).flat());
+    const candidates = [];
+    // Sample non-overlapping candidates with bends as well as straight segments.
+    for (let attempt = 0; attempt < 720; attempt++) {
+      const first = available[random(available.length)];
+      if (used.has(first)) continue;
+      const path = [first];
+      const length = 6 + random(5);
+      while (path.length < length) {
+        const last = path.at(-1);
+        const choices = [last - width, last + width, last - 1, last + 1].filter(index =>
+          game.board[index] === null && adjacent(last, index, width) &&
+          !used.has(index) && !path.includes(index));
+        if (!choices.length) break;
+        path.push(choices[random(choices.length)]);
+      }
+      if (path.length >= 6) candidates.push(path);
+    }
+
+    const needed = 4 - Object.keys(reserved).length;
+    let best = [];
+    for (let attempt = 0; attempt < 32 && best.length < needed; attempt++) {
+      const selected = [];
+      const occupied = new Set(used);
+      for (let i = 0, start = random(candidates.length); i < candidates.length; i++) {
+        const path = candidates[(start + i) % candidates.length];
+        if (path.some(index => occupied.has(index))) continue;
+        selected.push(path);
+        path.forEach(index => occupied.add(index));
+        if (selected.length === needed) break;
+      }
+      if (selected.length > best.length) best = selected;
+    }
+
+    let routes = reserved;
+    if (best.length < needed) {
+      // The open board guarantees four separate routes if sampling falls short.
+      game.layout = 0;
+      game.seenLayouts = [0];
+      game.board = Array(size * size).fill(null);
+      game.pairs = {};
+      routes = {};
+      best = [0, 2, 4, 6].map(row => Array.from({ length: 6 }, (_, col) => row * size + col));
+    }
+    const missing = ['X', 'Y', 'A', 'B'].filter(letter => !routes[letter]);
+    best.forEach((path, index) => {
+      const letter = missing[index];
+      const a = path[0], b = path.at(-1);
+      game.pairs[letter] = [a, b];
+      game.board[a] = game.board[b] = letter;
+    });
+    Object.assign(game, { phase: 'solve', practice: true, deadline: null,
+      daily: { date, moves: 0, undos: 0 } });
+    return game;
+  }
+
+  function dailyScore(game) {
+    return {
+      moves: game.daily.moves,
+      undos: game.daily.undos,
+      squares: Object.values(game.routes).reduce((total, path) => total + path.length, 0)
+    };
+  }
+
+  function compareDailyScores(a, b) {
+    return a.undos - b.undos || a.moves - b.moves || a.squares - b.squares;
+  }
+
   function adjacent(a, b, width) {
     return Math.abs(Math.floor(a / width) - Math.floor(b / width))
       + Math.abs(a % width - b % width) === 1;
@@ -197,6 +286,7 @@ globalThis.ColourLink = (() => {
     const previous = path?.indexOf(index) ?? -1;
     if (previous >= 0 && previous < path.length - 1) {
       path.splice(previous + 1);
+      if (game.daily) { game.daily.moves++; game.daily.undos++; }
       return;
     }
     if (token && token !== letter) {
@@ -215,6 +305,7 @@ globalThis.ColourLink = (() => {
     }
     if (token && path.length + 1 < 6) return 'A route needs at least 6 squares, including both letters.';
     path.push(index);
+    if (game.daily) game.daily.moves++;
     if (!complete(game, letter)) return;
     const links = linkLetters(game);
     const connected = links.filter(key => complete(game, key)).length;
@@ -269,6 +360,10 @@ globalThis.ColourLink = (() => {
         return;
       }
       if (action.type === 'clear' && game.active) {
+        if (game.daily && game.routes[game.active].length > 1) {
+          game.daily.moves++;
+          game.daily.undos++;
+        }
         game.routes[game.active] = [game.routes[game.active][0]];
         return;
       }
@@ -277,5 +372,5 @@ globalThis.ColourLink = (() => {
     return 'That action is unavailable.';
   }
 
-  return { size, layouts, dimensions, seriesOver, letters, animals, adjacent, complete, linkLetters, canChallenge, makeMatch, act, timers };
+  return { size, layouts, dimensions, dailyDate, makeDaily, dailyScore, compareDailyScores, seriesOver, letters, animals, adjacent, complete, linkLetters, canChallenge, makeMatch, act, timers };
 })();
