@@ -18,7 +18,7 @@ export async function openRooms() {
   const user = auth.currentUser ?? (await authApi.signInAnonymously(auth)).user;
   const db = dbApi.getFirestore(app);
   const uid = user.uid;
-  const ref = code => dbApi.doc(db, 'colourLinkRoomsV3', code);
+  const ref = code => dbApi.doc(db, 'colourLinkRoomsV5', code);
 
   function roomData(snapshot) {
     if (!snapshot.exists()) throw Error('Room not found. Check the code.');
@@ -27,10 +27,10 @@ export async function openRooms() {
 
   return {
     uid,
-    async create(preset, avatar) {
+    async create(preset, avatar, layout, width, length) {
       const code = Array.from(crypto.getRandomValues(new Uint8Array(5)),
         byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
-      const data = { host: uid, guest: null, revision: 0, match: { ...makeMatch(preset, { p1: avatar, p2: 'panda' }), deadline: null } };
+      const data = { host: uid, guest: null, revision: 0, match: { ...makeMatch(preset, { p1: avatar, p2: 'panda' }, Date.now(), null, layout, { p1: 0, p2: 0, round: 1, length: length === 3 ? 3 : 5 }, width), deadline: null } };
       await dbApi.runTransaction(db, async tx => {
         const handle = ref(code);
         if ((await tx.get(handle)).exists()) throw Error('Please try creating the room again.');

@@ -82,6 +82,15 @@
   #boardName { margin: 0; text-align: center; font-weight: 750; }
   .board { container-type: inline-size; }
   .board .token { font-size: min(1.5rem, calc(67cqw / var(--board-size, 9))); }
+  #roundLabel { text-align: center; margin: 3px 0; }
+  .seat .series-score { min-height: 0; font-weight: 750; color: #e6ecf9; }
+  #linkChecklist { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin: 6px 0; }
+  .link-chip { border: 1px solid #485773; border-radius: 6px; padding: 3px 6px; font-size: .8rem; }
+  .link-chip.active-link { border-color: #8fe6ca; color: #8fe6ca; }
+  #layoutPreview { display: grid; width: min(100%, 150px); aspect-ratio: 1;
+    gap: 1px; background: #39465d; margin: 10px auto 0; }
+  #layoutPreview span { background: #f0eee3; }
+  #layoutPreview span.blocked { background: #182133; }
 </style>
 </head>
 <body>
@@ -93,17 +102,19 @@
   <div class="layout">
     <div class="board-toolbar">
       <p id="boardName" hidden></p>
+      <p id="roundLabel" hidden></p>
+      <div id="linkChecklist" aria-label="Link checklist" hidden></div>
       <p id="clock" role="timer" aria-label="Time remaining" hidden></p>
       <div id="letters" aria-label="Choose a letter" role="group" hidden></div>
     </div>
     <div class="arena">
-      <div class="seat" id="seat1"><span class="avatar" aria-hidden="true"></span><strong>Player 1</strong><small id="seatStatus1"></small><label class="portrait-picker" id="avatarPicker1">Portrait<select id="avatar1" aria-label="Player 1 portrait"></select></label></div>
+      <div class="seat" id="seat1"><span class="avatar" aria-hidden="true"></span><strong>Player 1</strong><small class="series-score" id="score1" hidden></small><small id="seatStatus1"></small><label class="portrait-picker" id="avatarPicker1">Portrait<select id="avatar1" aria-label="Player 1 portrait"></select></label></div>
     <section class="panel board-panel" aria-label="Game board">
       <div class="board" id="board" role="group" aria-label="9 by 9 grid">
         <svg id="lines" viewBox="0 0 9 9" preserveAspectRatio="none" aria-hidden="true"></svg>
       </div>
     </section>
-      <div class="seat" id="seat2"><span class="avatar" aria-hidden="true"></span><strong>Player 2</strong><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
+      <div class="seat" id="seat2"><span class="avatar" aria-hidden="true"></span><strong>Player 2</strong><small class="series-score" id="score2" hidden></small><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
     </div>
     <aside class="panel match-panel">
       <h2 id="heading">Set up a match</h2>
@@ -114,6 +125,21 @@
           <option value="xy">Random board with X and Y</option>
         </select>
       </label>
+      <label class="field" id="seriesPicker">Series length
+        <select id="seriesLength">
+          <option value="5" selected>Best of 5</option>
+          <option value="3">Best of 3</option>
+        </select>
+      </label>
+      <section id="layoutPicker">
+        <label class="field">Board size
+          <select id="sizeFilter"><option value="">All sizes</option></select>
+        </label>
+        <label class="field">Board layout
+          <select id="layoutChoice"></select>
+        </label>
+        <div id="layoutPreview" role="img" aria-label="Board preview" hidden></div>
+      </section>
       <label class="field" id="modePicker">Play mode
         <select id="mode"><option value="local">Same device</option><option value="online">Online room</option></select>
       </label>
@@ -127,6 +153,7 @@
         <button class="action" id="backToSetup" hidden>Back to setup</button>
         <button class="action" id="leaveRoom" hidden>Leave room</button>
         <button class="action" id="challenge" hidden>Challenge opponent</button>
+        <button class="action" id="pass" hidden>Pass and place letters</button>
         <button class="action" id="undo" hidden>Undo placement</button>
         <button class="action" id="clear" hidden>Clear selected route</button>
         <button class="action" id="giveUp" hidden>Concede challenge</button>
@@ -144,10 +171,10 @@
       </section>
       <details>
         <summary>How to play</summary>
-        <p>Place any two letters within two minutes. You can place different letters or complete a matching pair. Each letter can appear at most twice. Dark squares are walls. On your turn, before placing a letter, you can challenge the opponent who just played.</p>
+        <p>Place any two letters within two minutes. You can place different letters or complete a matching pair. Each letter can appear at most twice. Dark squares are walls. When matching pairs exist, choose Challenge or Pass before your next placement turn.</p>
         <p>The challenged player connects every matching pair. Single letters stay on the board as obstacles. Drag from a letter across adjacent squares, or click squares one at a time. You have three minutes to complete the next link. Move horizontally or vertically. Each route must use at least six squares, including the two letters. Routes cannot share squares or pass through other letters.</p>
         <p>Select any square already on your current route to backtrack. Select a finished pair to edit it or clear its route. Empty squares may remain unused.</p>
-        <p>Connect all pairs to win. Running out of time loses the match. Conceding a challenge awards the win to the challenger. If fewer than two squares remain, the next player automatically challenges the last player to place a pair.</p>
+        <p>Connect all pairs to win the round. If the solver runs out of time or concedes, the challenger wins the round. Best of 3 ends at two wins or three rounds. Best of 5 ends at three wins or five rounds. If fewer than two squares remain, the next player automatically challenges the last player to place a pair.</p>
         <p>Use clicks or taps, or use the arrow keys to move around the board and Enter or Space to select a square.</p>
       </details>
     </aside>
@@ -157,7 +184,7 @@
   <h2>Paused</h2>
   <form method="dialog" class="controls"><button class="action primary">Resume</button></form>
 </dialog>
-<script src="./game-engine.js?v=boards1"></script>
+<script src="./game-engine.js?v=series2"></script>
 <script>
   'use strict';
   const { size: defaultSize, layouts, letters, animals, adjacent, makeMatch, act } = ColourLink;
@@ -166,9 +193,47 @@
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'mode', 'modePicker',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
+  for (const width of new Set(layouts.map(layout => layout.size))) {
+    ui.sizeFilter.add(new Option(width + ' × ' + width, String(width)));
+  }
+
+  function refreshBoardOptions() {
+    const previous = ui.layoutChoice.value;
+    ui.layoutChoice.replaceChildren();
+    ui.layoutChoice.add(new Option('Random', ''));
+    layouts.forEach((layout, index) => {
+      if (!ui.sizeFilter.value || Number(ui.sizeFilter.value) === layout.size) {
+        ui.layoutChoice.add(new Option(layout.name + ' · ' + layout.size + ' × ' + layout.size, String(index)));
+      }
+    });
+    if ([...ui.layoutChoice.options].some(option => option.value === previous)) ui.layoutChoice.value = previous;
+    renderPreview();
+  }
+
+  function selectedLayout() {
+    return ui.layoutChoice.value === '' ? null : Number(ui.layoutChoice.value);
+  }
+
+  function renderPreview() {
+    const layout = layouts[selectedLayout()];
+    ui.layoutPreview.hidden = !layout;
+    if (!layout) return;
+    ui.layoutPreview.style.gridTemplateColumns = 'repeat(' + layout.size + ', 1fr)';
+    ui.layoutPreview.setAttribute('aria-label', layout.name + ' board preview');
+    const blocked = new Set(layout.blocked);
+    ui.layoutPreview.replaceChildren(...Array.from({ length: layout.size ** 2 }, (_, index) => {
+      const cell = document.createElement('span');
+      cell.classList.toggle('blocked', blocked.has(index));
+      return cell;
+    }));
+  }
+
+  ui.sizeFilter.addEventListener('change', refreshBoardOptions);
+  ui.layoutChoice.addEventListener('change', renderPreview);
+  refreshBoardOptions();
   let pickedLetter = '';
   let pausedAt = null;
   let stroke = null;
@@ -231,7 +296,7 @@
   }
 
   function start() {
-    state = makeMatch(ui.preset.value, { p1: ui.avatar1.value, p2: ui.avatar2.value }, Date.now(), state);
+    state = makeMatch(ui.preset.value, { p1: ui.avatar1.value, p2: ui.avatar2.value }, Date.now(), state, selectedLayout(), { p1: 0, p2: 0, round: 1, length: Number(ui.seriesLength.value) }, Number(ui.sizeFilter.value));
     pickedLetter = '';
     update();
     cells.find(cell => !cell.disabled)?.focus();
@@ -268,6 +333,14 @@
     const solving = state.phase === 'solve';
     const over = state.phase === 'over';
     const setup = state.phase === 'setup';
+    const deciding = placing && ColourLink.canChallenge(state);
+    const finishedSeries = over && ColourLink.seriesOver(state);
+    const p1 = state.series.p1;
+    const p2 = state.series.p2;
+    ui.roundLabel.hidden = setup;
+    ui.roundLabel.textContent = finishedSeries
+      ? (p1 === p2 ? 'Series drawn' : 'Player ' + (p1 > p2 ? 1 : 2) + ' wins the series')
+      : 'Round ' + state.series.round + ' of ' + state.series.length;
     const layout = layouts[state.layout];
     rebuildBoard(layout.size);
     ui.boardName.hidden = setup;
@@ -282,8 +355,10 @@
     ui.roomInfo.textContent = online ? 'Room ' + online.code + ' · You are Player ' + online.player : '';
     ui.boardPicker.hidden = !setup && !(over && (!online || online.player === 1));
     ui.play.hidden = !setup && !(over && (!online || online.player === 1));
+    ui.layoutPicker.hidden = ui.boardPicker.hidden;
+    ui.seriesPicker.hidden = !setup && !(finishedSeries && (!online || online.player === 1));
     ui.play.disabled = ui.joinRoom.disabled = connecting;
-    ui.play.textContent = over ? 'Play again' : onlineSetup ? 'Create room' : 'Play';
+    ui.play.textContent = over ? (finishedSeries ? 'New series' : 'Next round') : onlineSetup ? 'Create room' : 'Play';
     ui.chat.hidden = !online?.ready;
     ui.chatInput.disabled = ui.chatSend.disabled = !online?.ready;
     for (const player of [1, 2]) {
@@ -296,12 +371,15 @@
       const avatar = !online ? ui['avatar' + player].value : state.avatars['p' + player];
       ui['seat' + player].querySelector('.avatar').textContent = animals[avatar] ?? '🐾';
       ui['seat' + player].querySelector('.avatar').title = avatar ?? '';
+      ui['score' + player].hidden = setup;
+      ui['score' + player].textContent = state.series['p' + player] + ' round wins';
       const current = (placing || solving) && canStart() && state.player === player;
       ui['seat' + player].classList.toggle('current', current);
       ui['seatStatus' + player].textContent = current ? (solving ? 'Solving' : 'Placing')
         : over && player === state.winner ? 'Winner' : '';
     }
-    ui.challenge.hidden = !placing || state.pairIndex === 0;
+    ui.challenge.hidden = ui.pass.hidden = !deciding;
+    ui.pass.disabled = !canMove;
     ui.challenge.disabled = !canMove || !ColourLink.canChallenge(state);
     ui.undo.hidden = !placing || state.pending === null;
     ui.undo.disabled = !canMove;
@@ -317,7 +395,7 @@
       ui.status.textContent = 'Share the room code with your opponent.';
     } else if (placing) {
       const remaining = state.pending === null ? 2 : 1;
-      ui.status.textContent = remaining === 1 ? 'Place one more letter.'
+      ui.status.textContent = deciding ? 'Challenge the previous player, or pass and place two letters.' : remaining === 1 ? 'Place one more letter.'
         : 'Pick a letter to place. You can choose a different letter for your second square.';
     } else if (solving) {
       const links = ColourLink.linkLetters(state);
@@ -329,7 +407,19 @@
     } else {
       ui.status.textContent = onlineSetup ? 'Create a room or enter your opponent’s code.' : setupStatus;
     }
-    ui.letters.hidden = !placing || !canStart();
+    ui.linkChecklist.hidden = !solving;
+    if (solving) {
+      ui.linkChecklist.replaceChildren(...ColourLink.linkLetters(state).map(letter => {
+        const chip = document.createElement('span');
+        const done = ColourLink.complete(state, letter);
+        chip.className = 'link-chip';
+        chip.classList.toggle('active-link', letter === state.active);
+        chip.textContent = letter + (done ? ' ✓' : letter === state.active
+          ? ' · ' + (state.routes[letter]?.length ?? 0) + ' / 6 squares minimum' : ' · unlinked');
+        return chip;
+      }));
+    }
+    ui.letters.hidden = !placing || deciding || !canStart();
     if (state.pairs[pickedLetter]?.length === 2) pickedLetter = '';
     for (const [letter, button] of letterButtons) {
       button.disabled = !canMove || state.pairs[letter]?.length === 2;
@@ -342,7 +432,7 @@
       const routeLetter = Object.entries(state.routes).find(([, path]) => path.includes(index))?.[0];
       cell.classList.toggle('wall', letter === '#');
       cell.classList.toggle('outside', letter === '#' && layout.silhouette);
-      cell.disabled = letter === '#' || !canMove || (!placing && !solving);
+      cell.disabled = letter === '#' || !canMove || deciding || (!placing && !solving);
       cell.classList.toggle('active', !!state.active && (letter === state.active || routeLetter === state.active));
       cell.setAttribute('aria-label', 'Row ' + (Math.floor(index / size) + 1) + ', column ' + (index % size + 1)
         + (letter === '#' ? ', wall' : letter ? ', letter ' + letter : routeLetter ? ', ' + routeLetter + ' route' : ', empty'));
@@ -383,7 +473,7 @@
   }
 
   function backend() {
-    backendPromise ??= import('./firebase-rooms.mjs')
+    backendPromise ??= import('./firebase-rooms.mjs?v=series2')
       .then(module => module.openRooms())
       .catch(error => {
         backendPromise = null;
@@ -405,7 +495,7 @@
     if (!player) throw Error('This browser does not have a seat in that room.');
     const session = { code, player, revision: -1 };
     online = session;
-    try { sessionStorage.setItem('colourLinkFirebaseRoomV3', code); } catch {}
+    try { sessionStorage.setItem('colourLinkFirebaseRoomV5', code); } catch {}
     applySnapshot(data);
     unsubscribeChat = rooms.watchChat(code, messages => {
       if (online !== session) return;
@@ -443,7 +533,7 @@
     update();
     try {
       const rooms = await backend();
-      const session = joining ? await rooms.join(code, ui.avatar2.value) : await rooms.create(ui.preset.value, ui.avatar1.value);
+      const session = joining ? await rooms.join(code, ui.avatar2.value) : await rooms.create(ui.preset.value, ui.avatar1.value, selectedLayout(), Number(ui.sizeFilter.value), Number(ui.seriesLength.value));
       trackRoom(rooms, session.code, session.data);
     } catch (error) {
       update(roomError(error));
@@ -477,7 +567,7 @@
     unsubscribe?.();
     unsubscribe = null;
     online = null;
-    try { sessionStorage.removeItem('colourLinkFirebaseRoomV3'); } catch {}
+    try { sessionStorage.removeItem('colourLinkFirebaseRoomV5'); } catch {}
     resetToSetup(message);
   }
 
@@ -492,7 +582,15 @@
 
   ui.mode.addEventListener('change', () => update());
   ui.play.addEventListener('click', () => {
-    if (online) return void sendAction('restart', { preset: ui.preset.value });
+    const settings = { preset: ui.preset.value, layout: selectedLayout(), width: Number(ui.sizeFilter.value), length: Number(ui.seriesLength.value) };
+    if (online) return void sendAction('restart', settings);
+    if (state.phase === 'over') {
+      const room = { match: state };
+      act(room, 1, { type: 'restart', ...settings });
+      state = room.match;
+      pickedLetter = '';
+      return update();
+    }
     if (ui.mode.value === 'online') return void connect(false);
     start();
   });
@@ -516,6 +614,7 @@
     }
   });
   ui.challenge.addEventListener('click', () => perform('challenge'));
+  ui.pass.addEventListener('click', () => perform('pass'));
   ui.undo.addEventListener('click', () => perform('undo'));
   ui.clear.addEventListener('click', () => perform('clear'));
   ui.giveUp.addEventListener('click', () => perform('concede'));
@@ -642,7 +741,7 @@
   async function restoreRoom() {
     if (location.protocol === 'file:') return;
     let code;
-    try { code = sessionStorage.getItem('colourLinkFirebaseRoomV3'); } catch {}
+    try { code = sessionStorage.getItem('colourLinkFirebaseRoomV5'); } catch {}
     if (!code) return;
     connecting = true;
     ui.mode.value = 'online';

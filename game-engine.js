@@ -61,17 +61,26 @@ globalThis.ColourLink = (() => {
   const placementTime = 120000;
   const linkTime = 180000;
 
-  function makeMatch(preset, avatars, now = Date.now(), previous = null) {
-    const ids = layouts.map((_, index) => index);
+  function seriesOver(game) {
+    const winsNeeded = Math.ceil(game.series.length / 2);
+    return Math.max(game.series.p1, game.series.p2) >= winsNeeded || game.series.round >= game.series.length;
+  }
+
+  function makeMatch(preset, avatars, now = Date.now(), previous = null, selected = null, series = { p1: 0, p2: 0, round: 1, length: 5 }, widthFilter = null) {
+    const all = layouts.map((_, index) => index);
+    const filtered = all.filter(index => layouts[index].size === widthFilter);
+    const ids = filtered.length ? filtered : all;
     const seen = previous?.seenLayouts ?? (previous ? [previous.layout] : []);
     const remaining = ids.filter(index => !seen.includes(index));
-    const pool = remaining.length ? remaining : ids.filter(index => index !== previous?.layout);
-    const layout = pool[Math.floor(Math.random() * pool.length)];
+    const unused = ids.filter(index => index !== previous?.layout);
+    const pool = remaining.length ? remaining : unused.length ? unused : ids;
+    const layout = Number.isInteger(selected) && layouts[selected] ? selected : pool[Math.floor(Math.random() * pool.length)];
     const { size: width, blocked } = layouts[layout];
     const game = {
-      phase: 'place', board: Array(width * width).fill(null), pairs: {}, routes: {}, player: 1,
+      phase: 'place', board: Array(width * width).fill(null), pairs: {}, routes: {}, player: series.round % 2 ? 1 : 2,
       pairIndex: 0, pending: null, active: null, winner: null, result: '',
-      layout, seenLayouts: [...(remaining.length ? seen : []), layout], avatars: { ...avatars }, deadline: now + placementTime, linkRecord: 0
+      layout, seenLayouts: [...new Set([...(remaining.length ? seen : seen.filter(index => !ids.includes(index))), layout])],
+      series, passed: false, avatars: { ...avatars }, deadline: now + placementTime, linkRecord: 0
     };
     blocked.forEach(index => { game.board[index] = '#'; });
     if (preset === 'xy') {
@@ -112,6 +121,7 @@ globalThis.ColourLink = (() => {
   }
 
   function finish(game, winner, result) {
+    if (winner) game.series['p' + winner]++;
     Object.assign(game, { phase: 'over', winner, result, deadline: null });
   }
 
@@ -120,7 +130,7 @@ globalThis.ColourLink = (() => {
   }
 
   function canChallenge(game) {
-    return game.phase === 'place' && game.pairIndex > 0 && game.pending === null && linkLetters(game).length > 0;
+    return game.phase === 'place' && game.pairIndex > 0 && game.pending === null && !game.passed && linkLetters(game).length > 0;
   }
 
   function challenge(game, now) {
@@ -130,6 +140,7 @@ globalThis.ColourLink = (() => {
   }
 
   function place(game, index, letter, now) {
+    if (canChallenge(game)) return 'Choose Challenge or Pass before placing letters.';
     if (game.board[index] !== null) return 'Choose an empty square.';
     if (!letters.includes(letter) || game.pairs[letter]?.length === 2) return 'Choose a letter with an open slot.';
     game.board[index] = letter;
@@ -141,6 +152,7 @@ globalThis.ColourLink = (() => {
     game.pending = null;
     game.pairIndex++;
     game.player = 3 - game.player;
+    game.passed = false;
     game.deadline = now + placementTime;
     const slots = letters.reduce((total, key) => total + 2 - (game.pairs[key]?.length ?? 0), 0);
     if (slots < 2 || game.board.filter(value => value === null).length < 2) {
@@ -193,13 +205,17 @@ globalThis.ColourLink = (() => {
   function act(room, player, action, now = Date.now()) {
     const game = room.match;
     if (action.type === 'restart' && game.phase === 'over' && player === 1) {
-      room.match = makeMatch(action.preset, game.avatars, now, game);
+      const series = seriesOver(game)
+        ? { p1: 0, p2: 0, round: 1, length: action.length === 3 || action.length === 5 ? action.length : game.series.length }
+        : { ...game.series, round: game.series.round + 1 };
+      room.match = makeMatch(action.preset, game.avatars, now, game, action.layout, series, action.width);
       return;
     }
     if (game.phase === 'over') return 'The match has ended.';
     if (game.deadline !== null && now >= game.deadline) {
       if (action.type !== 'expire') return 'Time is up.';
-      return finish(game, 3 - game.player, 'Player ' + game.player + ' ran out of time.');
+      const reason = 'Player ' + game.player + ' ran out of time.';
+      return finish(game, 3 - game.player, reason);
     }
     if (game.player !== player) return 'Wait for your turn.';
     if (action.type === 'cell' && validIndex(action.index, game)) {
@@ -208,6 +224,7 @@ globalThis.ColourLink = (() => {
         : trace(game, action.index, now);
     }
     if (game.phase === 'place') {
+      if (action.type === 'pass' && canChallenge(game)) { game.passed = true; return; }
       if (action.type === 'challenge' && canChallenge(game)) return challenge(game, now);
       if (action.type === 'undo' && game.pending !== null) {
         const letter = game.board[game.pending];
@@ -237,5 +254,5 @@ globalThis.ColourLink = (() => {
     return 'That action is unavailable.';
   }
 
-  return { size, layouts, letters, animals, adjacent, complete, linkLetters, canChallenge, makeMatch, act, placementTime };
+  return { size, layouts, seriesOver, letters, animals, adjacent, complete, linkLetters, canChallenge, makeMatch, act, placementTime };
 })();
