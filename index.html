@@ -124,6 +124,7 @@
       <div class="controls">
         <button class="action primary" id="play">Play</button>
         <button class="action" id="joinRoom" hidden>Join room</button>
+        <button class="action" id="backToSetup" hidden>Back to setup</button>
         <button class="action" id="leaveRoom" hidden>Leave room</button>
         <button class="action" id="challenge" hidden>Challenge opponent</button>
         <button class="action" id="undo" hidden>Undo placement</button>
@@ -165,7 +166,7 @@
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'mode', 'modePicker',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
   let pickedLetter = '';
@@ -275,6 +276,7 @@
     const canMove = !online || (online.ready && online.player === state.player);
     ui.modePicker.hidden = !setup;
     ui.joinPicker.hidden = ui.joinRoom.hidden = !onlineSetup;
+    ui.backToSetup.hidden = setup || Boolean(online);
     ui.leaveRoom.hidden = !online;
     ui.roomInfo.hidden = !online;
     ui.roomInfo.textContent = online ? 'Room ' + online.code + ' · You are Player ' + online.player : '';
@@ -476,6 +478,12 @@
     unsubscribe = null;
     online = null;
     try { sessionStorage.removeItem('colourLinkFirebaseRoomV3'); } catch {}
+    resetToSetup(message);
+  }
+
+  function resetToSetup(message = '') {
+    stroke = null;
+    pausedAt = null;
     state = { ...makeMatch('empty', { p1: ui.avatar1.value, p2: ui.avatar2.value }),
       phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
     pickedLetter = '';
@@ -487,6 +495,12 @@
     if (online) return void sendAction('restart', { preset: ui.preset.value });
     if (ui.mode.value === 'online') return void connect(false);
     start();
+  });
+  ui.backToSetup.addEventListener('click', () => {
+    if (online || state.phase === 'setup') return;
+    if (state.phase !== 'over' && !confirm('End this local match and return to setup?')) return;
+    resetToSetup();
+    ui.mode.focus();
   });
   ui.joinRoom.addEventListener('click', () => connect(true));
   ui.leaveRoom.addEventListener('click', async () => {
