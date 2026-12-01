@@ -299,7 +299,8 @@
     lion: 'Lion', elephant: 'Elephant', giraffe: 'Giraffe', zebra: 'Zebra',
     rhino: 'Rhino', hippo: 'Hippo', monkey: 'Monkey', meerkat: 'Meerkat',
     maya: 'Elizabeth', finn: 'Darragh', mei: 'Mei Mei', jules: 'Julius',
-    noor: 'Zara', theo: 'Euclide', amara: 'Tuesdae', luca: 'Zoltan'
+    noor: 'Zara', theo: 'Euclide', amara: 'Tuesdae', luca: 'Zoltan', 
+	joy: 'Joy'
   };
   for (const picker of [ui.avatar1, ui.avatar2]) {
     const groups = ['Animals', 'People'].map(label => {
@@ -450,7 +451,7 @@
       const avatar = !online ? ui['avatar' + player].value : state.avatars['p' + player];
       const key = Object.hasOwn(portraits, avatar) ? avatar : (player === 1 ? 'fox' : 'panda');
       const image = ui['seat' + player].querySelector('.avatar');
-      const source = './portraits/' + key + '.webp';
+      const source = './portraits/' + key + (key === 'joy' ? '.png' : '.webp');
       if (image.getAttribute('src') !== source) {
         image.src = source;
         image.alt = portraits[key] + ' portrait';
