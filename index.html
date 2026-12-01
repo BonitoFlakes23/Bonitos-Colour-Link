@@ -337,7 +337,6 @@
           </section>
           <p id="dailyStats" class="daily-score" hidden></p>
           <p id="dailyFirst" class="daily-score" hidden></p>
-          <p id="dailyBest" class="daily-score" hidden></p>
           <p id="dailyCreator" class="daily-score" role="status" hidden></p>
           <p class="feedback" id="feedback" role="status"></p>
           <details>
@@ -392,7 +391,7 @@
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'modeTabs', 'archive', 'archiveToggle', 'archiveList', 'archiveMore',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'dailyStats', 'dailyFirst', 'dailyBest', 'dailyCreator', 'boardPanel', 'boardToolbar', 'arena', 'gameHeader', 'soloProfile', 'soloPortrait', 'soloAvatar', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'dailyStats', 'dailyFirst', 'dailyCreator', 'boardPanel', 'boardToolbar', 'arena', 'gameHeader', 'soloProfile', 'soloPortrait', 'soloAvatar', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
   for (const label of new Set(layouts.map(dimensions))) {
@@ -545,11 +544,17 @@
       const first = readDailyScore('First', date);
       const best = readDailyScore('', date);
       if (first || best) {
-        const score = document.createElement('span');
-        score.className = 'archive-score';
-        score.textContent = first ? 'First score · ' + formatDailyScore(first)
-          : 'Personal best · ' + formatDailyScore(best);
-        button.append(score);
+        const firstLine = document.createElement('span');
+        firstLine.className = 'archive-score';
+        firstLine.textContent = first ? 'First score · ' + formatDailyScore(first)
+          : 'First score · Finish this puzzle to record one';
+        button.append(firstLine);
+        if (best) {
+          const bestLine = document.createElement('span');
+          bestLine.className = 'archive-score';
+          bestLine.textContent = 'Personal best · ' + formatDailyScore(best);
+          button.append(bestLine);
+        }
       }
       button.addEventListener('click', () => start(date));
       item.append(button);
@@ -802,17 +807,13 @@
     const practiceSetup = setup && mode === 'practice';
     ui.dailyStats.hidden = !daily;
     ui.dailyFirst.hidden = ui.dailyCreator.hidden = true;
-    ui.dailyBest.hidden = !daily && !dailySetup;
-    if (daily) ui.dailyStats.textContent = formatDailyScore(ColourLink.dailyScore(state));
-    if (daily || dailySetup) {
-      const date = daily?.date ?? ColourLink.dailyDate();
+    if (daily) {
+      ui.dailyStats.textContent = formatDailyScore(ColourLink.dailyScore(state));
+      const date = daily.date;
       const first = readDailyScore('First', date);
-      const best = readDailyScore('', date);
       ui.dailyFirst.hidden = !first;
       if (first) ui.dailyFirst.textContent = 'First score · ' + formatDailyScore(first);
-      ui.dailyBest.textContent = best ? 'Personal best · ' + formatDailyScore(best)
-        : 'Score order: fewest undos, then moves, then route squares.';
-      if (daily && (first || best)) {
+      if (first || readDailyScore('', date)) {
         const creator = readDailyScore('Creator', date);
         ui.dailyCreator.hidden = false;
         ui.dailyCreator.textContent = creator ? 'Creator’s Best · ' + formatDailyScore(creator)
