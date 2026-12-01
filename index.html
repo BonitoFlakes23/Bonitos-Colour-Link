@@ -238,6 +238,11 @@
       background-position: 45% 50%;
     }
   }
+  .audio-toggle { position: relative; display: inline-grid; place-items: center;
+    width: 36px; height: 36px; padding: 0; font-size: 1.15rem; }
+  .audio-toggle[aria-pressed="true"] { background: #1b2334; color: #b7c3d9; }
+  .audio-toggle[aria-pressed="true"]::after { content: ""; position: absolute;
+    width: 24px; height: 2px; border-radius: 2px; background: #ffad95; transform: rotate(-45deg); }
 </style>
 </head>
 <body>
@@ -253,14 +258,20 @@
     <h1>Colour <span>Link</span></h1>
     <p>Place matching letters. Challenge your opponent to connect them all.</p>
     <div class="audio-controls">
-      <label class="music-control" for="musicVolume">Music volume
-        <input id="musicVolume" type="range" min="0" max="100" step="1" value="35">
+      <div class="music-control">
+        <button class="action audio-toggle" type="button" id="musicMute" aria-label="Mute music" aria-pressed="false" title="Mute music">
+          <span aria-hidden="true">♫</span>
+        </button>
+        <input id="musicVolume" aria-label="Music volume" type="range" min="0" max="100" step="1" value="35">
         <output id="musicLevel" for="musicVolume">35%</output>
-      </label>
-      <label class="music-control" for="effectsVolume">Sound effects volume
-        <input id="effectsVolume" type="range" min="0" max="100" step="1" value="100">
+      </div>
+      <div class="music-control">
+        <button class="action audio-toggle" type="button" id="effectsMute" aria-label="Mute sound effects" aria-pressed="false" title="Mute sound effects">
+          <span aria-hidden="true">🔊</span>
+        </button>
+        <input id="effectsVolume" aria-label="Sound effects volume" type="range" min="0" max="100" step="1" value="100">
         <output id="effectsLevel" for="effectsVolume">100%</output>
-      </label>
+      </div>
     </div>
     <audio id="backgroundMusic" preload="metadata" loop src="./background.mp3"></audio>
     </div>
@@ -596,6 +607,32 @@
     cells.find(cell => !cell.disabled)?.focus();
   }
 
+  function bindVolumeToggle(button, slider, storageKey, fallback, channel) {
+    const restoreKey = storageKey + 'LastAudible';
+    let previous = fallback;
+    try {
+      const saved = Number(localStorage.getItem(restoreKey));
+      if (saved > 0 && saved <= 100) previous = saved;
+    } catch {}
+
+    function updateToggle() {
+      const value = Number(slider.value);
+      if (value > 0) {
+        previous = value;
+        try { localStorage.setItem(restoreKey, String(value)); } catch {}
+      }
+      button.setAttribute('aria-pressed', String(value === 0));
+      button.title = (value === 0 ? 'Unmute ' : 'Mute ') + channel;
+    }
+
+    slider.addEventListener('input', updateToggle);
+    button.addEventListener('click', () => {
+      slider.value = Number(slider.value) === 0 ? String(previous) : '0';
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    updateToggle();
+  }
+
   let effectsContext;
   let effectsGain;
   const effectsSlider = document.getElementById('effectsVolume');
@@ -617,6 +654,7 @@
     try { localStorage.setItem(effectsVolumeKey, effectsSlider.value); } catch {}
   });
   applyEffectsVolume();
+  bindVolumeToggle(document.getElementById('effectsMute'), effectsSlider, effectsVolumeKey, 100, 'sound effects');
   let markerNoise;
   let lastMarker = -Infinity;
 
@@ -1577,6 +1615,7 @@
       if (!document.hidden && !music.paused) sync();
     }, 10000);
     setVolume();
+    bindVolumeToggle(document.getElementById('musicMute'), volume, storageKey, 35, 'music');
     void startMusic();
   })();
 </script>
