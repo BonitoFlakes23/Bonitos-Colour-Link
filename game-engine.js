@@ -11,6 +11,14 @@ globalThis.ColourLink = (() => {
     [20,21,29,30,23,24,32,33,47,48,56,57,50,51,59,60,40],
     [22,30,31,32,38,39,40,41,42,48,49,50,58]
   ];
+  const shapes = [
+    ['...######','....#####','...######','..#######','.#####.##','#####...#','####.....','###......','###......'],
+    ['..#####..','.#######.','#########','#########','#########','#########','#########','.#######.','..#####..'],
+    ['..#####..','..#####..','#########','#########','#########','#########','#########','..#####..','..#####..']
+  ];
+  for (const shape of shapes) {
+    walls.push([...shape.join('')].flatMap((cell, index) => cell === '.' ? [index] : []));
+  }
   const placementTime = 120000;
   const linkTime = 180000;
 
@@ -24,17 +32,27 @@ globalThis.ColourLink = (() => {
     };
     walls[layout].forEach(index => { game.board[index] = '#'; });
     if (preset === 'xy') {
-      // Separate perimeter rows or columns always leave two legal seeded routes.
-      const vertical = Math.random() < 0.5;
-      const swapped = Math.random() < 0.5;
-      for (const [i, letter] of ['X', 'Y'].entries()) {
-        const edge = (swapped ? 1 - i : i) * 8;
-        const start = Math.floor(Math.random() * 4);
-        const end = start + 5 + Math.floor(Math.random() * (4 - start));
-        const first = vertical ? start * 9 + edge : edge * 9 + start;
-        const last = vertical ? end * 9 + edge : edge * 9 + end;
-        game.board[first] = game.board[last] = letter;
-        game.pairs[letter] = [first, last];
+      // Choose two disjoint straight routes on open squares.
+      const options = [];
+      for (let first = 0; first < 81; first++) {
+        for (const step of [1, 9]) {
+          const route = [];
+          for (let index = first; index < 81 && game.board[index] === null &&
+               (step === 9 || Math.floor(first / 9) === Math.floor(index / 9)); index += step) {
+            route.push(index);
+            if (route.length >= 6) options.push([...route]);
+          }
+        }
+      }
+      const eligible = options.filter(a => options.some(b => b.every(index => !a.includes(index))));
+      const first = eligible[Math.floor(Math.random() * eligible.length)];
+      const remaining = options.filter(route => route.every(index => !first.includes(index)));
+      const second = remaining[Math.floor(Math.random() * remaining.length)];
+      for (const [letter, route] of [['X', first], ['Y', second]]) {
+        const a = route[0];
+        const b = route.at(-1);
+        game.board[a] = game.board[b] = letter;
+        game.pairs[letter] = [a, b];
       }
     }
     return game;
@@ -54,8 +72,12 @@ globalThis.ColourLink = (() => {
     Object.assign(game, { phase: 'over', winner, result, deadline: null });
   }
 
+  function linkLetters(game) {
+    return Object.keys(game.pairs).filter(letter => game.pairs[letter].length === 2);
+  }
+
   function canChallenge(game) {
-    return game.phase === 'place' && game.pairIndex > 0 && game.pending === null;
+    return game.phase === 'place' && game.pairIndex > 0 && game.pending === null && linkLetters(game).length > 0;
   }
 
   function challenge(game, now) {
@@ -66,21 +88,22 @@ globalThis.ColourLink = (() => {
 
   function place(game, index, letter, now) {
     if (game.board[index] !== null) return 'Choose an empty square.';
+    if (!letters.includes(letter) || game.pairs[letter]?.length === 2) return 'Choose a letter with an open slot.';
+    game.board[index] = letter;
+    (game.pairs[letter] ??= []).push(index);
     if (game.pending === null) {
-      if (!letters.includes(letter) || game.pairs[letter]) return 'Choose an unused letter.';
-      game.board[index] = letter;
       game.pending = index;
       return;
     }
-    letter = game.board[game.pending];
-    game.board[index] = letter;
-    game.pairs[letter] = [game.pending, index];
     game.pending = null;
     game.pairIndex++;
     game.player = 3 - game.player;
     game.deadline = now + placementTime;
-    if (!letters.some(key => !game.pairs[key]) ||
-        game.board.filter(value => value === null).length < 2) challenge(game, now);
+    const slots = letters.reduce((total, key) => total + 2 - (game.pairs[key]?.length ?? 0), 0);
+    if (slots < 2 || game.board.filter(value => value === null).length < 2) {
+      if (linkLetters(game).length) challenge(game, now);
+      else finish(game, null, 'Draw. There are no matching pairs to challenge.');
+    }
   }
 
   function trace(game, index, now, dragging = false) {
@@ -95,6 +118,7 @@ globalThis.ColourLink = (() => {
     }
     if (token && token !== letter) {
       if (dragging) return 'Routes cannot pass through another pair.';
+      if (game.pairs[token].length !== 2) return 'That letter has no matching partner yet.';
       game.active = token;
       game.routes[token] ??= [index];
       return;
@@ -109,8 +133,9 @@ globalThis.ColourLink = (() => {
     if (token && path.length + 1 < 6) return 'A route needs at least 6 squares, including both letters.';
     path.push(index);
     if (!complete(game, letter)) return;
-    const connected = Object.keys(game.pairs).filter(key => complete(game, key)).length;
-    if (connected === Object.keys(game.pairs).length) {
+    const links = linkLetters(game);
+    const connected = links.filter(key => complete(game, key)).length;
+    if (connected === links.length) {
       finish(game, game.player, 'Every pair is connected.');
     } else if (connected > game.linkRecord) {
       game.linkRecord = connected;
@@ -142,6 +167,9 @@ globalThis.ColourLink = (() => {
     if (game.phase === 'place') {
       if (action.type === 'challenge' && canChallenge(game)) return challenge(game, now);
       if (action.type === 'undo' && game.pending !== null) {
+        const letter = game.board[game.pending];
+        game.pairs[letter].pop();
+        if (!game.pairs[letter].length) delete game.pairs[letter];
         game.board[game.pending] = game.pending = null;
         return;
       }
@@ -166,5 +194,5 @@ globalThis.ColourLink = (() => {
     return 'That action is unavailable.';
   }
 
-  return { size, letters, animals, adjacent, complete, canChallenge, makeMatch, act, placementTime };
+  return { size, letters, animals, adjacent, complete, linkLetters, canChallenge, makeMatch, act, placementTime };
 })();

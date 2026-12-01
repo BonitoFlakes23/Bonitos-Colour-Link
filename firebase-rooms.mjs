@@ -18,7 +18,7 @@ export async function openRooms() {
   const user = auth.currentUser ?? (await authApi.signInAnonymously(auth)).user;
   const db = dbApi.getFirestore(app);
   const uid = user.uid;
-  const ref = code => dbApi.doc(db, 'colourLinkRoomsV2', code);
+  const ref = code => dbApi.doc(db, 'colourLinkRoomsV3', code);
 
   function roomData(snapshot) {
     if (!snapshot.exists()) throw Error('Room not found. Check the code.');
@@ -75,6 +75,32 @@ export async function openRooms() {
         const changes = { match: room.match, revision: room.revision + 1 };
         tx.update(handle, changes);
         return { ...room, ...changes };
+      });
+    },
+    async avatar(code, avatar) {
+      return dbApi.runTransaction(db, async tx => {
+        const handle = ref(code);
+        const room = roomData(await tx.get(handle));
+        const seat = room.host === uid ? 'p1' : room.guest === uid ? 'p2' : null;
+        if (!seat) throw Error('You do not have a seat in this room.');
+        const changes = {
+          match: { ...room.match, avatars: { ...room.match.avatars, [seat]: avatar } },
+          revision: room.revision + 1
+        };
+        tx.update(handle, changes);
+        return { ...room, ...changes };
+      });
+    },
+    watchChat(code, next, error) {
+      const messages = dbApi.collection(ref(code), 'messages');
+      const latest = dbApi.query(messages, dbApi.orderBy('sent', 'desc'), dbApi.limit(40));
+      return dbApi.onSnapshot(latest, snapshot => {
+        next(snapshot.docs.map(doc => doc.data()).reverse());
+      }, error);
+    },
+    async chat(code, player, text) {
+      await dbApi.addDoc(dbApi.collection(ref(code), 'messages'), {
+        player, text, sent: dbApi.serverTimestamp()
       });
     },
     async close(code) {

@@ -67,6 +67,18 @@
   #letters button { width: 35px; height: 35px; border-radius: 50%; border: 2px solid transparent; font-weight: 800; color: #151c29; }
   #letters button[aria-pressed=true] { border-color: #fff; outline: 1px solid #fff; }
   #letters button:disabled { opacity: .43; cursor: default; }
+  .board-toolbar { grid-column: 1 / -1; width: min(100%, 540px); justify-self: center; }
+  #clock { margin: 0; text-align: center; }
+  #letters { justify-content: center; margin: 5px 0 0; }
+  #letters button { width: clamp(24px, 5vw, 32px); height: clamp(24px, 5vw, 32px); padding: 0; }
+  .portrait-picker { display: grid; gap: 4px; font-size: .75rem; }
+  .portrait-picker select { width: 100%; padding: 3px 1px; }
+  .cell.outside { background: #101520; border-color: transparent; }
+  .chat { border-top: 1px solid #39465d; padding-top: 15px; }
+  #messages { min-height: 3rem; max-height: 11rem; overflow: auto; padding: 0; list-style: none; overflow-wrap: anywhere; }
+  #messages li { margin: .35rem 0; }
+  #chatForm { display: flex; gap: 8px; }
+  #chatInput { flex: 1; }
 </style>
 </head>
 <body>
@@ -76,14 +88,18 @@
     <p>Place matching letters. Challenge your opponent to connect them all.</p>
   </header>
   <div class="layout">
+    <div class="board-toolbar">
+      <p id="clock" role="timer" aria-label="Time remaining" hidden></p>
+      <div id="letters" aria-label="Choose a letter" role="group" hidden></div>
+    </div>
     <div class="arena">
-      <div class="seat" id="seat1"><span class="avatar" aria-hidden="true"></span><strong>Player 1</strong><small id="seatStatus1"></small></div>
+      <div class="seat" id="seat1"><span class="avatar" aria-hidden="true"></span><strong>Player 1</strong><small id="seatStatus1"></small><label class="portrait-picker" id="avatarPicker1">Portrait<select id="avatar1" aria-label="Player 1 portrait"></select></label></div>
     <section class="panel board-panel" aria-label="Game board">
       <div class="board" id="board" role="group" aria-label="9 by 9 grid">
         <svg id="lines" viewBox="0 0 9 9" preserveAspectRatio="none" aria-hidden="true"></svg>
       </div>
     </section>
-      <div class="seat" id="seat2"><span class="avatar" aria-hidden="true"></span><strong>Player 2</strong><small id="seatStatus2"></small></div>
+      <div class="seat" id="seat2"><span class="avatar" aria-hidden="true"></span><strong>Player 2</strong><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
     </div>
     <aside class="panel match-panel">
       <h2 id="heading">Set up a match</h2>
@@ -100,10 +116,6 @@
       <label class="field" id="joinPicker" hidden>Join a friend's room
         <input id="roomInput" maxlength="10" autocomplete="off" placeholder="Room code">
       </label>
-      <label class="field" id="avatarPicker1">Player 1 portrait <select id="avatar1"></select></label>
-      <label class="field" id="avatarPicker2">Player 2 portrait <select id="avatar2"></select></label>
-      <p id="clock" role="timer" aria-label="Time remaining" hidden></p>
-      <div id="letters" aria-label="Choose a letter" role="group" hidden></div>
       <p class="room" id="roomInfo" hidden></p>
       <div class="controls">
         <button class="action primary" id="play">Play</button>
@@ -116,10 +128,19 @@
         <button class="action" id="pause" hidden>Pause</button>
       </div>
       <p class="feedback" id="feedback" role="status"></p>
+      <section id="chat" class="chat" hidden>
+        <h2>Room chat</h2>
+        <ul id="messages" role="log" aria-label="Chat messages"></ul>
+        <form id="chatForm">
+          <input id="chatInput" aria-label="Message" maxlength="240" autocomplete="off" placeholder="Type a message" required>
+          <button class="action" id="chatSend">Send</button>
+        </form>
+        <p id="chatError" role="status"></p>
+      </section>
       <details>
         <summary>How to play</summary>
-        <p>Choose an unused letter, then place two copies in open squares within two minutes. Dark squares are walls. On your turn, before placing a letter, you can challenge the opponent who just played.</p>
-        <p>The challenged player connects every matching pair. Drag from a letter across adjacent squares, or click squares one at a time. You have three minutes to complete the next link. Move horizontally or vertically. Each route must use at least six squares, including the two letters. Routes cannot share squares or pass through other letters.</p>
+        <p>Place any two letters within two minutes. You can place different letters or complete a matching pair. Each letter can appear at most twice. Dark squares are walls. On your turn, before placing a letter, you can challenge the opponent who just played.</p>
+        <p>The challenged player connects every matching pair. Single letters stay on the board as obstacles. Drag from a letter across adjacent squares, or click squares one at a time. You have three minutes to complete the next link. Move horizontally or vertically. Each route must use at least six squares, including the two letters. Routes cannot share squares or pass through other letters.</p>
         <p>Select any square already on your current route to backtrack. Select a finished pair to edit it or clear its route. Empty squares may remain unused.</p>
         <p>Connect all pairs to win. Running out of time loses the match. Conceding a challenge awards the win to the challenger. If fewer than two squares remain, the next player automatically challenges the last player to place a pair.</p>
         <p>Use clicks or taps, or use the arrow keys to move around the board and Enter or Space to select a square.</p>
@@ -140,7 +161,7 @@
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'mode', 'modePicker',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', board: Array(81).fill(null), deadline: null };
   let pickedLetter = '';
@@ -167,6 +188,7 @@
   let connecting = false;
   let sending = false;
   let unsubscribe = null;
+  let unsubscribeChat = null;
   let backendPromise;
   const cells = state.board.map((_, index) => {
     const cell = document.createElement('button');
@@ -239,10 +261,16 @@
     ui.play.hidden = !setup && !(over && (!online || online.player === 1));
     ui.play.disabled = ui.joinRoom.disabled = connecting;
     ui.play.textContent = over ? 'Play again' : onlineSetup ? 'Create room' : 'Play';
-    ui.avatarPicker1.hidden = !setup && !(over && !online);
-    ui.avatarPicker2.hidden = ui.avatarPicker1.hidden;
+    ui.chat.hidden = !online?.ready;
+    ui.chatInput.disabled = ui.chatSend.disabled = !online?.ready;
     for (const player of [1, 2]) {
-      const avatar = setup || (over && !online) ? ui['avatar' + player].value : state.avatars['p' + player];
+      const editable = !online || player === online.player;
+      ui['avatarPicker' + player].hidden = !editable;
+      const picker = ui['avatar' + player];
+      if (online && state.avatars['p' + player]) picker.value = state.avatars['p' + player];
+    }
+    for (const player of [1, 2]) {
+      const avatar = !online ? ui['avatar' + player].value : state.avatars['p' + player];
       ui['seat' + player].querySelector('.avatar').textContent = animals[avatar] ?? '🐾';
       ui['seat' + player].querySelector('.avatar').title = avatar ?? '';
       const current = (placing || solving) && canStart() && state.player === player;
@@ -260,17 +288,18 @@
     ui.giveUp.disabled = !canMove;
     ui.heading.textContent = placing ? 'Player ' + state.player + ' to place'
       : solving ? 'Player ' + state.player + ' to solve'
-      : over ? 'Player ' + state.winner + ' wins' : 'Set up a match';
+      : over ? (state.winner ? 'Player ' + state.winner + ' wins' : 'Draw') : 'Set up a match';
     if (online && !online.ready) {
       ui.heading.textContent = 'Waiting for Player 2';
       ui.status.textContent = 'Share the room code with your opponent.';
     } else if (placing) {
       const remaining = state.pending === null ? 2 : 1;
-      ui.status.textContent = remaining === 1 ? 'Place the second ' + state.board[state.pending] + '.'
-        : 'Pick an unused letter, then place it twice.';
+      ui.status.textContent = remaining === 1 ? 'Place one more letter.'
+        : 'Pick a letter to place. You can choose a different letter for your second square.';
     } else if (solving) {
-      const connected = Object.keys(state.pairs).filter(letter => ColourLink.complete(state, letter)).length;
-      ui.status.textContent = connected + ' of ' + Object.keys(state.pairs).length + ' pairs connected. '
+      const links = ColourLink.linkLetters(state);
+      const connected = links.filter(letter => ColourLink.complete(state, letter)).length;
+      ui.status.textContent = connected + ' of ' + links.length + ' pairs connected. '
         + (state.active ? 'Selected: ' + state.active + '.' : 'Select a letter to start.');
     } else if (over) {
       ui.status.textContent = state.result + (online?.player === 2 ? ' Player 1 can start a rematch.' : '');
@@ -278,10 +307,10 @@
       ui.status.textContent = onlineSetup ? 'Create a room or enter your opponent’s code.' : setupStatus;
     }
     ui.letters.hidden = !placing || !canStart();
-    if (state.pairs[pickedLetter]) pickedLetter = '';
+    if (state.pairs[pickedLetter]?.length === 2) pickedLetter = '';
     for (const [letter, button] of letterButtons) {
-      button.disabled = !canMove || state.pending !== null || Boolean(state.pairs[letter]);
-      button.setAttribute('aria-pressed', String(letter === (state.board[state.pending] ?? pickedLetter)));
+      button.disabled = !canMove || state.pairs[letter]?.length === 2;
+      button.setAttribute('aria-pressed', String(letter === pickedLetter));
     }
     renderClock();
     ui.feedback.textContent = message;
@@ -289,6 +318,7 @@
       const letter = state.board[index];
       const routeLetter = Object.entries(state.routes).find(([, path]) => path.includes(index))?.[0];
       cell.classList.toggle('wall', letter === '#');
+      cell.classList.toggle('outside', letter === '#' && state.layout >= 5);
       cell.disabled = letter === '#' || !canMove || (!placing && !solving);
       cell.classList.toggle('active', !!state.active && (letter === state.active || routeLetter === state.active));
       cell.setAttribute('aria-label', 'Row ' + (Math.floor(index / size) + 1) + ', column ' + (index % size + 1)
@@ -348,8 +378,19 @@
     if (!player) throw Error('This browser does not have a seat in that room.');
     const session = { code, player, revision: -1 };
     online = session;
-    try { sessionStorage.setItem('colourLinkFirebaseRoomV2', code); } catch {}
+    try { sessionStorage.setItem('colourLinkFirebaseRoomV3', code); } catch {}
     applySnapshot(data);
+    unsubscribeChat = rooms.watchChat(code, messages => {
+      if (online !== session) return;
+      ui.messages.replaceChildren(...messages.map(message => {
+        const item = document.createElement('li');
+        item.textContent = 'Player ' + message.player + ': ' + message.text;
+        return item;
+      }));
+      ui.messages.scrollTop = ui.messages.scrollHeight;
+    }, error => {
+      if (online === session) ui.chatError.textContent = 'Chat unavailable. ' + roomError(error);
+    });
     unsubscribe = rooms.watch(code, next => {
       if (online !== session) return;
       if (!next) return leave('The room was closed.');
@@ -402,10 +443,14 @@
   }
 
   function leave(message = '') {
+    unsubscribeChat?.();
+    unsubscribeChat = null;
+    ui.messages.replaceChildren();
+    ui.chatInput.value = ui.chatError.textContent = '';
     unsubscribe?.();
     unsubscribe = null;
     online = null;
-    try { sessionStorage.removeItem('colourLinkFirebaseRoomV2'); } catch {}
+    try { sessionStorage.removeItem('colourLinkFirebaseRoomV3'); } catch {}
     state = { ...makeMatch('empty', { p1: ui.avatar1.value, p2: ui.avatar2.value }),
       phase: 'setup', board: Array(81).fill(null), deadline: null };
     pickedLetter = '';
@@ -435,8 +480,45 @@
   ui.undo.addEventListener('click', () => perform('undo'));
   ui.clear.addEventListener('click', () => perform('clear'));
   ui.giveUp.addEventListener('click', () => perform('concede'));
-  ui.avatar1.addEventListener('change', () => update());
-  ui.avatar2.addEventListener('change', () => update());
+  for (const player of [1, 2]) {
+    const picker = ui['avatar' + player];
+    picker.addEventListener('change', async () => {
+      if (!online) {
+        state.avatars['p' + player] = picker.value;
+        return update();
+      }
+      const session = online;
+      const avatar = picker.value;
+      picker.disabled = true;
+      try {
+        const rooms = await backend();
+        const data = await rooms.avatar(session.code, avatar);
+        if (online === session) applySnapshot(data);
+      } catch (error) {
+        if (online === session) update(roomError(error));
+      } finally {
+        picker.disabled = false;
+      }
+    });
+  }
+
+  ui.chatForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const session = online;
+    const text = ui.chatInput.value.trim();
+    if (!session?.ready || !text || ui.chatInput.readOnly) return;
+    ui.chatInput.readOnly = true;
+    ui.chatError.textContent = '';
+    try {
+      const rooms = await backend();
+      await rooms.chat(session.code, session.player, text);
+      if (online === session) ui.chatInput.value = '';
+    } catch (error) {
+      if (online === session) ui.chatError.textContent = roomError(error);
+    } finally {
+      ui.chatInput.readOnly = false;
+    }
+  });
   ui.pause.addEventListener('click', () => {
     pausedAt = Date.now();
     ui.pauseDialog.showModal();
@@ -521,7 +603,7 @@
   async function restoreRoom() {
     if (location.protocol === 'file:') return;
     let code;
-    try { code = sessionStorage.getItem('colourLinkFirebaseRoomV2'); } catch {}
+    try { code = sessionStorage.getItem('colourLinkFirebaseRoomV3'); } catch {}
     if (!code) return;
     connecting = true;
     ui.mode.value = 'online';
