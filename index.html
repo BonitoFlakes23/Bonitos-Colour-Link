@@ -7,7 +7,37 @@
 <style>
   :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101520; color: #f2f5fc; }
   * { box-sizing: border-box; }
-  body { margin: 0; }
+  body { margin: 0; isolation: isolate; }
+
+  .ambient-background {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .ambient-background::before {
+    content: "";
+    position: absolute;
+    inset: -16%;
+    background:
+      radial-gradient(ellipse at 29% 27%, #7542af45 0%, transparent 48%),
+      radial-gradient(ellipse at 78% 68%, #5d398b3d 0%, transparent 47%),
+      radial-gradient(ellipse at 59% 22%, #364e9733 0%, transparent 44%),
+      radial-gradient(ellipse at 33% 83%, #8d3c7b2c 0%, transparent 43%);
+    animation: ambient-drift 28s ease-in-out infinite alternate;
+  }
+
+  @keyframes ambient-drift {
+    from { transform: translate(-4%, 2%) scale(1); opacity: .68; }
+    55% { transform: translate(1%, -2%) scale(1.09); opacity: .95; }
+    to { transform: translate(5%, 2%) scale(1.03); opacity: .76; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ambient-background::before { animation: none; opacity: .78; }
+  }
   main { max-width: 1050px; margin: auto; padding: 38px 20px; }
   header { border-bottom: 1px solid #30394c; padding-bottom: 21px; margin-bottom: 24px; }
   h1 { font-size: clamp(2.4rem, 6vw, 4rem); letter-spacing: -.06em; margin: 0; }
@@ -161,6 +191,7 @@
 </style>
 </head>
 <body>
+<div class="ambient-background" aria-hidden="true"></div>
 <main>
   <header id="gameHeader">
     <div class="solo-profile" id="soloProfile" hidden>
