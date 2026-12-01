@@ -139,11 +139,28 @@
   #emojiToggle { padding-inline: 8px; }
   .daily-score { flex-basis: 100%; margin: 0; font-variant-numeric: tabular-nums; }
   #dailyStats { color: #8fe6ca; font-weight: 750; }
+  header.solo-header { display: flex; align-items: flex-start; gap: clamp(12px, 3vw, 26px); }
+  .solo-profile { flex: 0 0 auto; display: grid; gap: 6px; justify-items: start; width: clamp(92px, 15vw, 124px); }
+  .solo-profile img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover;
+    border-radius: 50%; border: 2px solid #53667c; box-shadow: 0 3px 12px #0007; }
+  .solo-profile label { font-size: .8rem; }
+  .solo-profile select { width: 100%; padding: 5px; }
+  .arena.solo-arena { grid-template-columns: minmax(0, 540px); }
+  .arena.solo-arena > .match-panel { grid-area: 1 / 1; }
+  .arena.solo-arena > .board-toolbar { grid-area: 2 / 1; }
+  .arena.solo-arena > .board-panel { grid-area: 3 / 1; }
+  #clock.elapsed { font-size: clamp(1.05rem, 3vw, 1.65rem); }
 </style>
 </head>
 <body>
 <main>
-  <header>
+  <header id="gameHeader">
+    <div class="solo-profile" id="soloProfile" hidden>
+      <img id="soloPortrait" alt="">
+      <label for="soloAvatar">Your portrait</label>
+      <select id="soloAvatar"></select>
+    </div>
+    <div>
     <h1>Colour <span>Link</span></h1>
     <p>Place matching letters. Challenge your opponent to connect them all.</p>
     <div class="audio-controls">
@@ -157,6 +174,7 @@
       </label>
     </div>
     <audio id="backgroundMusic" preload="metadata" loop src="./background.mp3"></audio>
+    </div>
   </header>
   <div class="layout">
     <div class="room-bar panel" id="roomInfo" hidden>
@@ -168,7 +186,7 @@
       <small id="copyStatus" role="status"></small>
     </div>
     <div class="play-area" id="playArea">
-      <div class="arena">
+      <div class="arena" id="arena">
         <aside class="panel match-panel" id="matchPanel">
           <h2 id="heading">Set up a match</h2>
           <p class="status" id="status" role="status">Two players share this device. Choose a board and press Play.</p>
@@ -274,7 +292,7 @@
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'mode', 'modePicker',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'dailyStats', 'dailyBest', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'dailyStats', 'dailyBest', 'arena', 'gameHeader', 'soloProfile', 'soloPortrait', 'soloAvatar', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
   for (const label of new Set(layouts.map(dimensions))) {
@@ -334,7 +352,7 @@
     noor: 'Zara', theo: 'Euclide', amara: 'Tuesdae', luca: 'Zoltan', 
 	joy: 'Joy'
   };
-  for (const picker of [ui.avatar1, ui.avatar2]) {
+  for (const picker of [ui.avatar1, ui.avatar2, ui.soloAvatar]) {
     const groups = ['Animals', 'People'].map(label => {
       const group = document.createElement('optgroup');
       group.label = label;
@@ -398,10 +416,16 @@
     return palette[alphabet.indexOf(letter) % palette.length];
   }
 
+  let dailyStartedAt = null;
+  let dailyFinishedMs = null;
+
   function start() {
-    const avatars = { p1: ui.avatar1.value, p2: ui.avatar2.value };
+    dailyStartedAt = dailyFinishedMs = null;
+    const solo = ui.mode.value === 'daily' || ui.mode.value === 'practice';
+    const avatars = { p1: solo ? ui.soloAvatar.value : ui.avatar1.value, p2: ui.avatar2.value };
     if (ui.mode.value === 'daily') {
       state = ColourLink.makeDaily(ColourLink.dailyDate(), avatars);
+      dailyStartedAt = performance.now();
     } else {
       state = makeMatch(ui.mode.value === 'practice' ? 'xy' : ui.preset.value, avatars, Date.now(), state, selectedLayout(), { p1: 0, p2: 0, round: 1, length: Number(ui.seriesLength.value) }, ui.sizeFilter.value, ui.timerPreset.value);
       if (ui.mode.value === 'practice') {
@@ -523,15 +547,19 @@
   }
 
   function recordDailyScore(game) {
-    const score = ColourLink.dailyScore(game);
+    const score = { ...ColourLink.dailyScore(game), elapsedMs: dailyFinishedMs };
     const previous = bestForDate(game.daily.date);
-    if (previous && ColourLink.compareDailyScores(score, previous) >= 0) return;
+    if (previous) {
+      const order = ColourLink.compareDailyScores(score, previous);
+      if (order > 0 || (order === 0 && Number.isFinite(previous.elapsedMs))) return;
+    }
     dailyBest = score;
     try { localStorage.setItem('colourLinkDaily:' + game.daily.date, JSON.stringify(score)); } catch {}
   }
 
   function formatDailyScore(score) {
-    return score.moves + ' moves · ' + score.undos + ' undos · ' + score.squares + ' route squares';
+    return score.moves + ' moves · ' + score.undos + ' undos · ' + score.squares + ' route squares' +
+      (Number.isFinite(score.elapsedMs) ? ' · ' + formatElapsed(score.elapsedMs) : '');
   }
 
   function perform(type, extra = {}) {
@@ -543,7 +571,10 @@
     const room = { match: state };
     const error = act(room, state.player, { type, ...extra });
     state = room.match;
-    if (!error && state.daily && state.phase === 'over') recordDailyScore(state);
+    if (!error && state.daily && state.phase === 'over') {
+      dailyFinishedMs = performance.now() - dailyStartedAt;
+      recordDailyScore(state);
+    }
     if (!error && isNewPlacement(before, state)) playPlacement();
     update(error);
     if (state.phase === 'over') ui.play.focus();
@@ -561,6 +592,15 @@
       line.setAttribute('stroke-linecap', 'round');
       line.setAttribute('stroke-linejoin', 'round');
       ui.lines.append(line);
+    }
+  }
+
+  function renderPortrait(image, avatar, fallback) {
+    const key = Object.hasOwn(portraits, avatar) ? avatar : fallback;
+    const source = './portraits/' + key + (key === 'joy' ? '.png' : '.webp');
+    if (image.getAttribute('src') !== source) {
+      image.src = source;
+      image.alt = portraits[key] + ' portrait';
     }
   }
 
@@ -582,6 +622,12 @@
       ui.dailyBest.textContent = best ? 'Personal best · ' + formatDailyScore(best)
         : 'Score order: fewest undos, then moves, then route squares.';
     }
+    const solo = practice || dailySetup || practiceSetup;
+    ui.soloProfile.hidden = !solo;
+    ui.gameHeader.classList.toggle('solo-header', solo);
+    ui.arena.classList.toggle('solo-arena', solo);
+    ui.seat1.hidden = ui.seat2.hidden = solo;
+    if (solo) renderPortrait(ui.soloPortrait, ui.soloAvatar.value, 'fox');
     const finishedSeries = over && !practice && ColourLink.seriesOver(state);
     const p1 = state.series.p1;
     const p2 = state.series.p2;
@@ -629,13 +675,7 @@
     }
     for (const player of [1, 2]) {
       const avatar = !online ? ui['avatar' + player].value : state.avatars['p' + player];
-      const key = Object.hasOwn(portraits, avatar) ? avatar : (player === 1 ? 'fox' : 'panda');
-      const image = ui['seat' + player].querySelector('.avatar');
-      const source = './portraits/' + key + (key === 'joy' ? '.png' : '.webp');
-      if (image.getAttribute('src') !== source) {
-        image.src = source;
-        image.alt = portraits[key] + ' portrait';
-      }
+      renderPortrait(ui['seat' + player].querySelector('.avatar'), avatar, player === 1 ? 'fox' : 'panda');
       ui['score' + player].hidden = setup || practice;
       ui['score' + player].textContent = state.series['p' + player] + ' round wins';
       const current = (placing || solving) && canStart() && state.player === player;
@@ -901,6 +941,7 @@
   }
 
   function resetToSetup(message = '') {
+    dailyStartedAt = dailyFinishedMs = null;
     stroke = null;
     pausedAt = null;
     state = { ...makeMatch('empty', { p1: ui.avatar1.value, p2: ui.avatar2.value }),
@@ -910,6 +951,7 @@
   }
 
   ui.mode.addEventListener('change', () => update());
+  ui.soloAvatar.addEventListener('change', () => renderPortrait(ui.soloPortrait, ui.soloAvatar.value, 'fox'));
   ui.play.addEventListener('click', () => {
     const settings = { preset: ui.preset.value, layout: selectedLayout(), width: ui.sizeFilter.value, length: Number(ui.seriesLength.value),
       timer: state.phase === 'over' && !ColourLink.seriesOver(state) ? state.timer : ui.timerPreset.value };
@@ -1082,7 +1124,22 @@
     renderClock();
   });
 
+  function formatElapsed(ms) {
+    const seconds = Math.max(0, Math.floor(ms / 1000));
+    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  }
+
   function renderClock() {
+    const stopwatch = Boolean(state.daily) && dailyStartedAt !== null;
+    ui.clock.classList.toggle('elapsed', stopwatch);
+    if (stopwatch) {
+      ui.clock.hidden = false;
+      ui.clock.setAttribute('aria-label', 'Elapsed time');
+      ui.clock.textContent = 'Elapsed ' + formatElapsed(dailyFinishedMs ?? performance.now() - dailyStartedAt);
+      ui.clock.classList.toggle('urgent', false);
+      return;
+    }
+    ui.clock.setAttribute('aria-label', 'Time remaining');
     ui.clock.hidden = state.deadline == null || !canStart();
     if (ui.clock.hidden) return;
     const seconds = Math.max(0, Math.ceil((state.deadline - (pausedAt ?? Date.now())) / 1000));
