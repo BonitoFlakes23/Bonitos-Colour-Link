@@ -1,5 +1,5 @@
 import { firebaseConfig } from './firebase-config.mjs';
-import { makeMatch, act } from './game-engine.mjs';
+const { makeMatch, act, placementTime } = globalThis.ColourLink;
 
 export async function openRooms() {
   if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PASTE_')) {
@@ -18,7 +18,7 @@ export async function openRooms() {
   const user = auth.currentUser ?? (await authApi.signInAnonymously(auth)).user;
   const db = dbApi.getFirestore(app);
   const uid = user.uid;
-  const ref = code => dbApi.doc(db, 'colourLinkRooms', code);
+  const ref = code => dbApi.doc(db, 'colourLinkRoomsV2', code);
 
   function roomData(snapshot) {
     if (!snapshot.exists()) throw Error('Room not found. Check the code.');
@@ -27,10 +27,10 @@ export async function openRooms() {
 
   return {
     uid,
-    async create(preset) {
+    async create(preset, avatar) {
       const code = Array.from(crypto.getRandomValues(new Uint8Array(5)),
         byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
-      const data = { host: uid, guest: null, revision: 0, match: makeMatch(preset) };
+      const data = { host: uid, guest: null, revision: 0, match: { ...makeMatch(preset, { p1: avatar, p2: 'panda' }), deadline: null } };
       await dbApi.runTransaction(db, async tx => {
         const handle = ref(code);
         if ((await tx.get(handle)).exists()) throw Error('Please try creating the room again.');
@@ -38,14 +38,16 @@ export async function openRooms() {
       });
       return { code, data };
     },
-    async join(code) {
+    async join(code, avatar) {
       const data = await dbApi.runTransaction(db, async tx => {
         const handle = ref(code);
         const room = roomData(await tx.get(handle));
         if (room.host === uid) throw Error('Open a private browser window to join as Player 2.');
         if (room.guest === uid) return room;
         if (room.guest) throw Error('This room already has two players.');
-        const changes = { guest: uid, revision: room.revision + 1 };
+        const match = { ...room.match, deadline: Date.now() + placementTime,
+          avatars: { ...room.match.avatars, p2: avatar } };
+        const changes = { guest: uid, match, revision: room.revision + 1 };
         tx.update(handle, changes);
         return { ...room, ...changes };
       });

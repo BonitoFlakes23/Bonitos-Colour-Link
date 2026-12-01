@@ -17,7 +17,7 @@
   .layout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   .arena { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(58px, 130px) minmax(0, 540px) minmax(58px, 130px); justify-content: center; align-items: center; gap: clamp(5px, 2vw, 22px); }
   .seat { text-align: center; color: #b7c3d9; border: 2px solid transparent; border-radius: 14px; padding: 8px 3px; }
-  .seat img { display: block; width: min(100%, 76px); aspect-ratio: 1; margin: 0 auto 6px; border-radius: 50%; }
+  .seat .avatar { display: grid; place-items: center; background: #33425a; font-size: clamp(1.25rem, 5vw, 2.8rem); width: min(100%, 76px); aspect-ratio: 1; margin: 0 auto 6px; border-radius: 50%; }
   .seat strong, .seat small { display: block; }
   .seat small { min-height: 2.5em; margin-top: 3px; }
   .seat.current { border-color: var(--seat); color: #fff; box-shadow: 0 0 20px color-mix(in srgb, var(--seat) 43%, transparent); }
@@ -55,6 +55,18 @@
   dialog::backdrop { background: #080c18c9; }
   [hidden] { display: none !important; }
   @media (max-width: 720px) { main { padding: 22px 10px; } .layout { gap: 12px; } .board-panel { padding: 3px; } .seat { font-size: .75rem; } .arena { grid-template-columns: minmax(48px, 1fr) minmax(0, 7fr) minmax(48px, 1fr); } .token { font-size: clamp(.55rem, 2.4vw, 1.15rem); } }
+  .board { background: #f0eee3; touch-action: none; }
+  .cell { border-color: #b6b7b2; touch-action: none; }
+  .cell:disabled { opacity: 1; cursor: default; }
+  .cell.wall, .cell.wall:hover { background: #263143; border-color: #34445d; }
+  .cell:not(.wall):hover, .cell.active { background: #c5d6d3; }
+  .cell:focus-visible { outline-color: #0c5846; }
+  #clock { font: 800 2rem ui-monospace, monospace; color: #8fe6ca; }
+  #clock.urgent { color: #ffad95; }
+  #letters { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+  #letters button { width: 35px; height: 35px; border-radius: 50%; border: 2px solid transparent; font-weight: 800; color: #151c29; }
+  #letters button[aria-pressed=true] { border-color: #fff; outline: 1px solid #fff; }
+  #letters button:disabled { opacity: .43; cursor: default; }
 </style>
 </head>
 <body>
@@ -65,21 +77,21 @@
   </header>
   <div class="layout">
     <div class="arena">
-      <div class="seat" id="seat1"><img alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2080%2080%22%3E%3Crect%20width%3D%2280%22%20height%3D%2280%22%20fill%3D%22%2327514f%22/%3E%3Cpath%20d%3D%22M12%2080%20Q15%2053%2040%2054%20Q65%2053%2068%2080%22%20fill%3D%22%238fe6ca%22/%3E%3Cellipse%20cx%3D%2240%22%20cy%3D%2237%22%20rx%3D%2219%22%20ry%3D%2222%22%20fill%3D%22%23e9ae82%22/%3E%3Cpath%20d%3D%22M21%2039%20Q14%209%2040%2010%20Q68%2011%2059%2039%20Q55%2029%2048%2024%20Q36%2035%2023%2032Z%22%20fill%3D%22%23211822%22/%3E%3Cpath%20d%3D%22M32%2039h2m12%200h2m-13%209q5%204%2010%200%22%20fill%3D%22none%22%20stroke%3D%22%23262230%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E"><strong>Player 1</strong><small id="seatStatus1"></small></div>
+      <div class="seat" id="seat1"><span class="avatar" aria-hidden="true"></span><strong>Player 1</strong><small id="seatStatus1"></small></div>
     <section class="panel board-panel" aria-label="Game board">
       <div class="board" id="board" role="group" aria-label="9 by 9 grid">
         <svg id="lines" viewBox="0 0 9 9" preserveAspectRatio="none" aria-hidden="true"></svg>
       </div>
     </section>
-      <div class="seat" id="seat2"><img alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2080%2080%22%3E%3Crect%20width%3D%2280%22%20height%3D%2280%22%20fill%3D%22%23543860%22/%3E%3Cpath%20d%3D%22M12%2080%20Q15%2053%2040%2054%20Q65%2053%2068%2080%22%20fill%3D%22%23e6a5ff%22/%3E%3Cellipse%20cx%3D%2240%22%20cy%3D%2237%22%20rx%3D%2219%22%20ry%3D%2222%22%20fill%3D%22%23ad715b%22/%3E%3Cpath%20d%3D%22M21%2039%20Q14%209%2040%2010%20Q68%2011%2059%2039%20Q55%2029%2048%2024%20Q36%2035%2023%2032Z%22%20fill%3D%22%2330223d%22/%3E%3Cpath%20d%3D%22M32%2039h2m12%200h2m-13%209q5%204%2010%200%22%20fill%3D%22none%22%20stroke%3D%22%23262230%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E"><strong>Player 2</strong><small id="seatStatus2"></small></div>
+      <div class="seat" id="seat2"><span class="avatar" aria-hidden="true"></span><strong>Player 2</strong><small id="seatStatus2"></small></div>
     </div>
     <aside class="panel match-panel">
       <h2 id="heading">Set up a match</h2>
       <p class="status" id="status" role="status">Two players share this device. Choose a board and press Play.</p>
       <label class="field" id="boardPicker">Starting board
         <select id="preset">
-          <option value="empty">Empty grid</option>
-          <option value="xy">X and Y preset</option>
+          <option value="empty">Random board without letters</option>
+          <option value="xy">Random board with X and Y</option>
         </select>
       </label>
       <label class="field" id="modePicker">Play mode
@@ -88,6 +100,10 @@
       <label class="field" id="joinPicker" hidden>Join a friend's room
         <input id="roomInput" maxlength="10" autocomplete="off" placeholder="Room code">
       </label>
+      <label class="field" id="avatarPicker1">Player 1 portrait <select id="avatar1"></select></label>
+      <label class="field" id="avatarPicker2">Player 2 portrait <select id="avatar2"></select></label>
+      <p id="clock" role="timer" aria-label="Time remaining" hidden></p>
+      <div id="letters" aria-label="Choose a letter" role="group" hidden></div>
       <p class="room" id="roomInfo" hidden></p>
       <div class="controls">
         <button class="action primary" id="play">Play</button>
@@ -102,10 +118,10 @@
       <p class="feedback" id="feedback" role="status"></p>
       <details>
         <summary>How to play</summary>
-        <p>Take turns placing two copies of the next letter in empty squares. On your turn, before placing a letter, you can challenge the opponent who just played.</p>
-        <p>The challenged player connects every matching pair. Select a letter, then select adjacent squares to trace a route. Move horizontally or vertically. Each route must use at least six squares, including the two letters. Routes cannot share squares or pass through other letters.</p>
+        <p>Choose an unused letter, then place two copies in open squares within two minutes. Dark squares are walls. On your turn, before placing a letter, you can challenge the opponent who just played.</p>
+        <p>The challenged player connects every matching pair. Drag from a letter across adjacent squares, or click squares one at a time. You have three minutes to complete the next link. Move horizontally or vertically. Each route must use at least six squares, including the two letters. Routes cannot share squares or pass through other letters.</p>
         <p>Select any square already on your current route to backtrack. Select a finished pair to edit it or clear its route. Empty squares may remain unused.</p>
-        <p>Connect all pairs to win. Concede and the challenger wins. If fewer than two squares remain, the next player automatically challenges the last player to place a pair.</p>
+        <p>Connect all pairs to win. Running out of time loses the match. Conceding a challenge awards the win to the challenger. If fewer than two squares remain, the next player automatically challenges the last player to place a pair.</p>
         <p>Use clicks or taps, or use the arrow keys to move around the board and Enter or Space to select a square.</p>
       </details>
     </aside>
@@ -115,21 +131,37 @@
   <h2>Paused</h2>
   <form method="dialog" class="controls"><button class="action primary">Resume</button></form>
 </dialog>
+<script src="./game-engine.js"></script>
 <script>
   'use strict';
-  const size = 9;
-  const alphabet = Array.from('ABCDEFGHIJKLMNOPQRSTUVWZ');
+  const { size, letters, animals, adjacent, makeMatch, act } = ColourLink;
+  const alphabet = letters;
   const palette = ['#ff8b89', '#ffc569', '#fde56f', '#a8e379', '#86e4c7', '#76ccff', '#bfa5ff', '#f4a8d1'];
-  const presetPairs = [['X', 10, 56], ['Y', 15, 28]];
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'mode', 'modePicker',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters'].map(id => [id, document.getElementById(id)])
   );
-  const state = {
-    phase: 'setup', board: Array(size * size).fill(null), pairs: new Map(), routes: new Map(),
-    player: 1, pairIndex: 0, pending: null, active: null, winner: null, result: ''
-  };
+  let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', board: Array(81).fill(null), deadline: null };
+  let pickedLetter = '';
+  let pausedAt = null;
+  let stroke = null;
+  let suppressClick = false;
+  for (const [key, emoji] of Object.entries(animals)) {
+    const label = emoji + ' ' + key[0].toUpperCase() + key.slice(1);
+    ui.avatar1.add(new Option(label, key));
+    ui.avatar2.add(new Option(label, key));
+  }
+  ui.avatar2.value = 'panda';
+  const letterButtons = new Map(letters.map(letter => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = letter;
+    button.style.background = color(letter);
+    button.addEventListener('click', () => { pickedLetter = letter; update(); });
+    ui.letters.append(button);
+    return [letter, button];
+  }));
   const setupStatus = ui.status.textContent;
   let online = null;
   let connecting = false;
@@ -144,14 +176,13 @@
     cell.addEventListener('focus', () => {
       cells.forEach((other, position) => { other.tabIndex = position === index ? 0 : -1; });
     });
-    cell.addEventListener('click', () => selectCell(index));
+    cell.dataset.index = index;
+    cell.addEventListener('click', event => {
+      if (!suppressClick || event.detail === 0) perform('cell', { index, letter: pickedLetter });
+    });
     ui.board.insertBefore(cell, ui.lines);
     return cell;
   });
-
-  function otherPlayer(player) {
-    return 3 - player;
-  }
 
   function color(letter) {
     if (letter === 'X') return '#202635';
@@ -159,127 +190,32 @@
     return palette[alphabet.indexOf(letter) % palette.length];
   }
 
-  function nextLetter() {
-    // At most 40 pairs fit. Continue with AA, AB, and so on after Z.
-    return state.pairIndex < alphabet.length
-      ? alphabet[state.pairIndex]
-      : 'A' + alphabet[state.pairIndex - alphabet.length];
-  }
-
-  function letterColor(letter) {
-    return color(letter.at(-1));
-  }
-
   function start() {
-    Object.assign(state, {
-      phase: 'place', board: Array(size * size).fill(null), pairs: new Map(), routes: new Map(),
-      player: 1, pairIndex: 0, pending: null, active: null, winner: null, result: ''
-    });
-    if (ui.preset.value === 'xy') {
-      for (const [letter, first, second] of presetPairs) {
-        state.board[first] = state.board[second] = letter;
-        state.pairs.set(letter, [first, second]);
-      }
-    }
+    state = makeMatch(ui.preset.value, { p1: ui.avatar1.value, p2: ui.avatar2.value }, Date.now(), state.layout);
+    pickedLetter = '';
     update();
     cells[0].focus();
   }
 
-  function canChallenge() {
-    return state.phase === 'place' && state.pairIndex > 0 && state.pending === null;
+  function perform(type, extra = {}) {
+    if (online) return void sendAction(type, extra);
+    if (state.phase !== 'place' && state.phase !== 'solve') return;
+    if (pausedAt !== null) return;
+    const room = { match: state };
+    const error = act(room, state.player, { type, ...extra });
+    state = room.match;
+    update(error);
+    if (state.phase === 'over') ui.play.focus();
   }
 
-  function startChallenge() {
-    if (!canChallenge()) return;
-    state.phase = 'solve';
-    state.player = otherPlayer(state.player);
-    update();
-    cells.find((_, index) => state.board[index])?.focus();
-  }
-
-  function finish(winner, result) {
-    state.phase = 'over';
-    state.winner = winner;
-    state.result = result;
-    update();
-    ui.play.focus();
-  }
-
-  function place(index) {
-    if (state.board[index]) return update('Choose an empty square.');
-    const letter = nextLetter();
-    state.board[index] = letter;
-    if (state.pending === null) {
-      state.pending = index;
-      return update();
-    }
-    state.pairs.set(letter, [state.pending, index]);
-    state.pending = null;
-    state.pairIndex++;
-    state.player = otherPlayer(state.player);
-    if (state.board.filter(value => value === null).length < 2) {
-      return startChallenge();
-    }
-    update();
-  }
-
-  function adjacent(a, b) {
-    return Math.abs(Math.floor(a / size) - Math.floor(b / size))
-      + Math.abs(a % size - b % size) === 1;
-  }
-
-  function complete(letter) {
-    const path = state.routes.get(letter);
-    return Boolean(path && path.length >= 6 && state.pairs.get(letter).includes(path.at(-1)));
-  }
-
-  function trace(index) {
-    const letter = state.active;
-    const token = state.board[index];
-    const path = state.routes.get(letter);
-    const previousPosition = path?.indexOf(index) ?? -1;
-
-    if (previousPosition >= 0 && previousPosition < path.length - 1) {
-      path.splice(previousPosition + 1);
-      return update();
-    }
-    if (token && token !== letter) {
-      state.active = token;
-      if (!state.routes.has(token)) state.routes.set(token, [index]);
-      return update();
-    }
-    if (!path) return update('Select a letter to start its route.');
-    if (complete(letter)) return update('Select another letter, backtrack, or clear this route.');
-    if (!adjacent(path.at(-1), index)) return update('Choose a square next to the end of the route.');
-    for (const [otherLetter, otherPath] of state.routes) {
-      if (otherLetter !== letter && otherPath.includes(index)) {
-        return update('That square belongs to another route.');
-      }
-    }
-    if (token && path.length + 1 < 6) {
-      return update('A route needs at least 6 squares, including both letters.');
-    }
-    path.push(index);
-    if ([...state.pairs.keys()].every(complete)) {
-      return finish(state.player, 'Every pair is connected.');
-    }
-    update();
-  }
-
-  function selectCell(index) {
-    if (online) return void sendAction('cell', { index });
-    if (state.phase === 'place') place(index);
-    if (state.phase === 'solve') trace(index);
-  }
-
-  function drawRoutes() {
+  function drawRoutes(game = state) {
     ui.lines.replaceChildren();
-    for (const [letter, path] of state.routes) {
+    for (const [letter, path] of Object.entries(game.routes)) {
       if (path.length < 2) continue;
       const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
       line.setAttribute('points', path.map(i => (i % size + .5) + ',' + (Math.floor(i / size) + .5)).join(' '));
       line.setAttribute('fill', 'none');
-      line.setAttribute('stroke', letter === 'X' ? '#b5c3dd' : letterColor(letter));
+      line.setAttribute('stroke', letter === 'X' || letter === 'Y' ? '#526179' : color(letter));
       line.setAttribute('stroke-width', '.16');
       line.setAttribute('stroke-linecap', 'round');
       line.setAttribute('stroke-linejoin', 'round');
@@ -303,14 +239,19 @@
     ui.play.hidden = !setup && !(over && (!online || online.player === 1));
     ui.play.disabled = ui.joinRoom.disabled = connecting;
     ui.play.textContent = over ? 'Play again' : onlineSetup ? 'Create room' : 'Play';
+    ui.avatarPicker1.hidden = !setup && !(over && !online);
+    ui.avatarPicker2.hidden = ui.avatarPicker1.hidden;
     for (const player of [1, 2]) {
+      const avatar = setup || (over && !online) ? ui['avatar' + player].value : state.avatars['p' + player];
+      ui['seat' + player].querySelector('.avatar').textContent = animals[avatar] ?? '🐾';
+      ui['seat' + player].querySelector('.avatar').title = avatar ?? '';
       const current = (placing || solving) && canStart() && state.player === player;
       ui['seat' + player].classList.toggle('current', current);
       ui['seatStatus' + player].textContent = current ? (solving ? 'Solving' : 'Placing')
         : over && player === state.winner ? 'Winner' : '';
     }
     ui.challenge.hidden = !placing || state.pairIndex === 0;
-    ui.challenge.disabled = !canMove || !canChallenge();
+    ui.challenge.disabled = !canMove || !ColourLink.canChallenge(state);
     ui.undo.hidden = !placing || state.pending === null;
     ui.undo.disabled = !canMove;
     ui.pause.hidden = Boolean(online) || (!placing && !solving);
@@ -325,32 +266,41 @@
       ui.status.textContent = 'Share the room code with your opponent.';
     } else if (placing) {
       const remaining = state.pending === null ? 2 : 1;
-      ui.status.textContent = 'Place ' + remaining + ' ' + nextLetter() + (remaining === 2 ? ' letters.' : ' letter.');
+      ui.status.textContent = remaining === 1 ? 'Place the second ' + state.board[state.pending] + '.'
+        : 'Pick an unused letter, then place it twice.';
     } else if (solving) {
-      const connected = [...state.pairs.keys()].filter(complete).length;
-      ui.status.textContent = connected + ' of ' + state.pairs.size + ' pairs connected. '
+      const connected = Object.keys(state.pairs).filter(letter => ColourLink.complete(state, letter)).length;
+      ui.status.textContent = connected + ' of ' + Object.keys(state.pairs).length + ' pairs connected. '
         + (state.active ? 'Selected: ' + state.active + '.' : 'Select a letter to start.');
     } else if (over) {
       ui.status.textContent = state.result + (online?.player === 2 ? ' Player 1 can start a rematch.' : '');
     } else {
       ui.status.textContent = onlineSetup ? 'Create a room or enter your opponent’s code.' : setupStatus;
     }
+    ui.letters.hidden = !placing || !canStart();
+    if (state.pairs[pickedLetter]) pickedLetter = '';
+    for (const [letter, button] of letterButtons) {
+      button.disabled = !canMove || state.pending !== null || Boolean(state.pairs[letter]);
+      button.setAttribute('aria-pressed', String(letter === (state.board[state.pending] ?? pickedLetter)));
+    }
+    renderClock();
     ui.feedback.textContent = message;
     cells.forEach((cell, index) => {
       const letter = state.board[index];
-      const routeLetter = [...state.routes].find(([, path]) => path.includes(index))?.[0];
-      cell.disabled = !canMove || (!placing && !solving);
+      const routeLetter = Object.entries(state.routes).find(([, path]) => path.includes(index))?.[0];
+      cell.classList.toggle('wall', letter === '#');
+      cell.disabled = letter === '#' || !canMove || (!placing && !solving);
       cell.classList.toggle('active', !!state.active && (letter === state.active || routeLetter === state.active));
       cell.setAttribute('aria-label', 'Row ' + (Math.floor(index / size) + 1) + ', column ' + (index % size + 1)
-        + (letter ? ', letter ' + letter : routeLetter ? ', ' + routeLetter + ' route' : ', empty'));
+        + (letter === '#' ? ', wall' : letter ? ', letter ' + letter : routeLetter ? ', ' + routeLetter + ' route' : ', empty'));
       if (cell.dataset.letter === (letter ?? '')) return;
       cell.dataset.letter = letter ?? '';
       cell.replaceChildren();
-      if (letter) {
+      if (letter && letter !== '#') {
         const token = document.createElement('span');
         token.className = 'token';
         token.textContent = letter;
-        token.style.setProperty('--token', letterColor(letter));
+        token.style.setProperty('--token', color(letter));
         cell.append(token);
       }
     });
@@ -365,7 +315,11 @@
     if (offset === undefined) return;
     event.preventDefault();
     const next = index + offset;
-    if (cells[next] && adjacent(index, next)) cells[next].focus();
+    let target = next;
+    while (cells[target] && adjacent(target - offset, target)) {
+      if (!cells[target].disabled) { cells[target].focus(); break; }
+      target += offset;
+    }
   });
   function canStart() {
     return !online || online.ready;
@@ -385,10 +339,7 @@
     if (data.revision <= online.revision) return;
     online.revision = data.revision;
     online.ready = Boolean(data.guest);
-    Object.assign(state, data.match, {
-      pairs: new Map(Object.entries(data.match.pairs)),
-      routes: new Map(Object.entries(data.match.routes))
-    });
+    state = data.match;
     update();
   }
 
@@ -397,7 +348,7 @@
     if (!player) throw Error('This browser does not have a seat in that room.');
     const session = { code, player, revision: -1 };
     online = session;
-    try { sessionStorage.setItem('colourLinkFirebaseRoom', code); } catch {}
+    try { sessionStorage.setItem('colourLinkFirebaseRoomV2', code); } catch {}
     applySnapshot(data);
     unsubscribe = rooms.watch(code, next => {
       if (online !== session) return;
@@ -424,7 +375,7 @@
     update();
     try {
       const rooms = await backend();
-      const session = joining ? await rooms.join(code) : await rooms.create(ui.preset.value);
+      const session = joining ? await rooms.join(code, ui.avatar2.value) : await rooms.create(ui.preset.value, ui.avatar1.value);
       trackRoom(rooms, session.code, session.data);
     } catch (error) {
       update(roomError(error));
@@ -454,9 +405,10 @@
     unsubscribe?.();
     unsubscribe = null;
     online = null;
-    try { sessionStorage.removeItem('colourLinkFirebaseRoom'); } catch {}
-    Object.assign(state, { phase: 'setup', board: Array(81).fill(null), routes: new Map(),
-      pairs: new Map(), active: null, pending: null, pairIndex: 0, player: 1 });
+    try { sessionStorage.removeItem('colourLinkFirebaseRoomV2'); } catch {}
+    state = { ...makeMatch('empty', { p1: ui.avatar1.value, p2: ui.avatar2.value }),
+      phase: 'setup', board: Array(81).fill(null), deadline: null };
+    pickedLetter = '';
     update(message);
   }
 
@@ -479,32 +431,97 @@
       if (online === session) update('Could not close the room. Try again.');
     }
   });
-  ui.challenge.addEventListener('click', () => online ? sendAction('challenge') : startChallenge());
-  ui.undo.addEventListener('click', () => {
-    if (online) return void sendAction('undo');
-    if (state.pending === null) return;
-    const index = state.pending;
-    state.board[index] = state.pending = null;
-    update();
-    cells[index].focus();
+  ui.challenge.addEventListener('click', () => perform('challenge'));
+  ui.undo.addEventListener('click', () => perform('undo'));
+  ui.clear.addEventListener('click', () => perform('clear'));
+  ui.giveUp.addEventListener('click', () => perform('concede'));
+  ui.avatar1.addEventListener('change', () => update());
+  ui.avatar2.addEventListener('change', () => update());
+  ui.pause.addEventListener('click', () => {
+    pausedAt = Date.now();
+    ui.pauseDialog.showModal();
   });
-  ui.clear.addEventListener('click', () => {
-    if (online) return void sendAction('clear');
-    const path = state.routes.get(state.active);
-    state.routes.set(state.active, [path[0]]);
-    update();
-    cells[path[0]].focus();
+  ui.pauseDialog.addEventListener('close', () => {
+    if (state.deadline !== null) state.deadline += Date.now() - pausedAt;
+    pausedAt = null;
+    renderClock();
   });
-  ui.giveUp.addEventListener('click', () => {
-    if (online) return void sendAction('concede');
-    finish(otherPlayer(state.player), 'Player ' + state.player + ' conceded the challenge.');
+
+  function renderClock() {
+    ui.clock.hidden = state.deadline == null || !canStart();
+    if (ui.clock.hidden) return;
+    const seconds = Math.max(0, Math.ceil((state.deadline - (pausedAt ?? Date.now())) / 1000));
+    ui.clock.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    ui.clock.classList.toggle('urgent', seconds <= 15);
+  }
+
+  let nextExpiryAttempt = 0;
+  setInterval(() => {
+    renderClock();
+    const now = Date.now();
+    if (pausedAt !== null || !canStart() || state.deadline == null || now < state.deadline ||
+        now < nextExpiryAttempt) return;
+    nextExpiryAttempt = now + 1000;
+    perform('expire');
+  }, 200);
+
+  function pointerCell(event) {
+    return document.elementFromPoint(event.clientX, event.clientY)?.closest('.cell');
+  }
+
+  ui.board.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || state.phase !== 'solve' || sending ||
+        (online && online.player !== state.player)) return;
+    const cell = event.target.closest('.cell');
+    if (!cell || cell.disabled) return;
+    const index = Number(cell.dataset.index);
+    const draft = { match: structuredClone(state) };
+    if (act(draft, state.player, { type: 'stroke', cells: [index] })) return;
+    stroke = { id: event.pointerId, cells: [index], base: state };
+    ui.board.setPointerCapture(event.pointerId);
   });
-  ui.pause.addEventListener('click', () => ui.pauseDialog.showModal());
+
+  ui.board.addEventListener('pointermove', event => {
+    if (!stroke || stroke.id !== event.pointerId || stroke.base !== state) return;
+    const cell = pointerCell(event);
+    if (!cell || cell.disabled) return;
+    const index = Number(cell.dataset.index);
+    const last = stroke.cells.at(-1);
+    if (index === last) return;
+    const step = Math.floor(index / size) === Math.floor(last / size) ? Math.sign(index - last)
+      : index % size === last % size ? Math.sign(index - last) * size : 0;
+    if (!step) return;
+    for (let next = last + step; stroke.cells.length < 160; next += step) {
+      const draft = { match: structuredClone(state) };
+      const path = [...stroke.cells, next];
+      if (act(draft, state.player, { type: 'stroke', cells: path })) break;
+      stroke.cells = path;
+      drawRoutes(draft.match);
+      if (next === index || draft.match.phase === 'over') break;
+    }
+  });
+
+  ui.board.addEventListener('pointerup', event => {
+    if (!stroke || stroke.id !== event.pointerId) return;
+    const { cells: path, base } = stroke;
+    stroke = null;
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 0);
+    if (base === state) {
+      perform(path.length === 1 ? 'cell' : 'stroke',
+        path.length === 1 ? { index: path[0] } : { cells: path });
+    }
+    drawRoutes();
+  });
+  ui.board.addEventListener('lostpointercapture', () => {
+    stroke = null;
+    drawRoutes();
+  });
   update();
   async function restoreRoom() {
     if (location.protocol === 'file:') return;
     let code;
-    try { code = sessionStorage.getItem('colourLinkFirebaseRoom'); } catch {}
+    try { code = sessionStorage.getItem('colourLinkFirebaseRoomV2'); } catch {}
     if (!code) return;
     connecting = true;
     ui.mode.value = 'online';
