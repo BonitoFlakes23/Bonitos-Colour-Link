@@ -1,5 +1,5 @@
 import { firebaseConfig } from './firebase-config.mjs';
-const { makeMatch, act, timers } = globalThis.ColourLink;
+const { makeMatch, act } = globalThis.ColourLink;
 
 export async function openRooms() {
   if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PASTE_')) {
@@ -18,7 +18,7 @@ export async function openRooms() {
   const user = auth.currentUser ?? (await authApi.signInAnonymously(auth)).user;
   const db = dbApi.getFirestore(app);
   const uid = user.uid;
-  const ref = code => dbApi.doc(db, 'colourLinkRoomsV6', code);
+  const ref = code => dbApi.doc(db, 'colourLinkRoomsV7', code);
 
   function roomData(snapshot) {
     if (!snapshot.exists()) throw Error('Room not found. Check the code.');
@@ -45,7 +45,7 @@ export async function openRooms() {
         if (room.host === uid) throw Error('Open a private browser window to join as Player 2.');
         if (room.guest === uid) return room;
         if (room.guest) throw Error('This room already has two players.');
-        const match = { ...room.match, deadline: Date.now() + timers[room.match.timer].place,
+        const match = { ...room.match, deadline: null,
           avatars: { ...room.match.avatars, p2: avatar } };
         const changes = { guest: uid, match, revision: room.revision + 1 };
         tx.update(handle, changes);

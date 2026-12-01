@@ -341,7 +341,7 @@
           <p class="feedback" id="feedback" role="status"></p>
           <details>
             <summary>How to play</summary>
-            <p>Place two letters, then select End turn. Select either new letter on the board to remove it before confirming. You can place different letters or complete a matching pair. Each letter can appear at most twice. Dark squares are walls. When matching pairs exist, choose Challenge or Pass before your next placement turn.</p>
+            <p>Place two letters, then select End turn. Select either new letter on the board to remove it before confirming. You can place different letters or complete a matching pair. Each letter can appear at most twice. Dark squares are walls. Select Pass and place letters to start your placement timer. When matching pairs exist, you can challenge instead.</p>
             <p>The challenged player connects every matching pair. Single letters stay on the board as obstacles. Drag from a letter across adjacent squares, or click squares one at a time. The match timer sets how long you have to complete the next link. Solo practice has no timer. Move horizontally or vertically. Each route must use at least six squares, including the two letters. Routes cannot share squares or pass through other letters.</p>
             <p>Select any square already on your current route to backtrack. Select a finished pair to edit it or clear its route. Empty squares may remain unused.</p>
             <p>Connect all pairs to win the round. If the solver runs out of time or concedes, the challenger wins the round. Best of 3 ends at two wins or three rounds. Best of 5 ends at three wins or five rounds. If fewer than two squares remain, the next player automatically challenges the last player to place a pair.</p>
@@ -382,7 +382,7 @@
   <h2>Paused</h2>
   <form method="dialog" class="controls"><button class="action primary">Resume</button></form>
 </dialog>
-<script src="./game-engine.js?v=boards28"></script>
+<script src="./game-engine.js?v=turn7"></script>
 <script>
   'use strict';
   const { size: defaultSize, layouts, dimensions, letters, adjacent, makeMatch, act } = ColourLink;
@@ -800,7 +800,8 @@
     const solving = state.phase === 'solve';
     const over = state.phase === 'over';
     const setup = state.phase === 'setup';
-    const deciding = placing && ColourLink.canChallenge(state);
+    const deciding = ColourLink.awaitingPlacement(state);
+    const canChallenge = ColourLink.canChallenge(state);
     const practice = Boolean(state.practice);
     const daily = state.daily;
     const dailySetup = setup && mode === 'daily';
@@ -902,12 +903,13 @@
       ui['score' + player].textContent = state.series['p' + player] + ' round wins';
       const current = (placing || solving) && canStart() && state.player === player;
       ui['seat' + player].classList.toggle('current', current);
-      ui['seatStatus' + player].textContent = current ? (solving ? 'Solving' : 'Placing')
+      ui['seatStatus' + player].textContent = current ? (solving ? 'Solving' : deciding ? 'Deciding' : 'Placing')
         : over && player === state.winner ? 'Winner' : '';
     }
-    ui.challenge.hidden = ui.pass.hidden = !deciding;
+    ui.pass.hidden = !deciding || !canStart();
+    ui.challenge.hidden = !canChallenge || !canStart();
     ui.pass.disabled = !canMove;
-    ui.challenge.disabled = !canMove || !ColourLink.canChallenge(state);
+    ui.challenge.disabled = !canMove || !canChallenge;
     ui.undo.hidden = !placing || !state.pending.length;
     ui.endTurn.hidden = !placing || state.pending.length !== 2;
     ui.endTurn.disabled = !canMove;
@@ -928,7 +930,10 @@
       ui.status.textContent = 'Share the room code with your opponent.';
     } else if (placing) {
       const remaining = 2 - state.pending.length;
-      ui.status.textContent = deciding ? (canMove ? 'Choose Challenge opponent or Pass and place letters.' : 'Waiting for Player ' + state.player + ' to challenge or pass.') : remaining === 0 ? 'Select End turn to confirm, or click either new letter to remove it.' : remaining === 1 ? 'Place one more letter.'
+      ui.status.textContent = !canMove ? 'Waiting for Player ' + state.player + '.'
+        : deciding ? (canChallenge ? 'Challenge your opponent or start your placement timer.'
+          : 'Select Pass and place letters to start your timer.')
+        : remaining === 0 ? 'Select End turn to confirm, or click either new letter to remove it.' : remaining === 1 ? 'Place one more letter.'
         : 'Pick a letter to place. You can choose a different letter for your second square.';
     } else if (solving) {
       const links = ColourLink.linkLetters(state);
@@ -1011,7 +1016,7 @@
   }
 
   function backend() {
-    backendPromise ??= import('./firebase-rooms.mjs?v=play1')
+    backendPromise ??= import('./firebase-rooms.mjs?v=turn7')
       .then(module => module.openRooms())
       .catch(error => {
         backendPromise = null;
@@ -1087,7 +1092,7 @@
     if (!player) throw Error('This browser does not have a seat in that room.');
     const session = { code, player, revision: -1 };
     online = session;
-    try { sessionStorage.setItem('colourLinkFirebaseRoomV6', code); } catch {}
+    try { sessionStorage.setItem('colourLinkFirebaseRoomV7', code); } catch {}
     applySnapshot(data);
     unsubscribeChat = rooms.watchChat(code, messages => {
       if (online !== session) return;
@@ -1160,7 +1165,7 @@
     unsubscribe?.();
     unsubscribe = null;
     online = null;
-    try { sessionStorage.removeItem('colourLinkFirebaseRoomV6'); } catch {}
+    try { sessionStorage.removeItem('colourLinkFirebaseRoomV7'); } catch {}
     resetToSetup(message);
   }
 
@@ -1387,7 +1392,7 @@
       return;
     }
     ui.clock.setAttribute('aria-label', 'Time remaining');
-    ui.clock.hidden = state.deadline == null || !canStart();
+    ui.clock.hidden = state.deadline == null || !canStart() || Boolean(online && online.player !== state.player);
     if (ui.clock.hidden) return;
     const seconds = Math.max(0, Math.ceil((state.deadline - (pausedAt ?? Date.now())) / 1000));
     ui.clock.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
@@ -1462,7 +1467,7 @@
   async function restoreRoom() {
     if (location.protocol === 'file:') return;
     let code;
-    try { code = sessionStorage.getItem('colourLinkFirebaseRoomV6'); } catch {}
+    try { code = sessionStorage.getItem('colourLinkFirebaseRoomV7'); } catch {}
     if (invitedRoom && code !== invitedRoom) return;
     if (!code) return;
     connecting = true;

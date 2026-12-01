@@ -108,7 +108,7 @@ globalThis.ColourLink = (() => {
       phase: 'place', board: Array(width * height).fill(null), pairs: {}, routes: {}, player: series.round % 2 ? 1 : 2,
       pairIndex: 0, pending: [], active: null, winner: null, result: '',
       layout, seenLayouts: [...new Set([...(remaining.length ? seen : seen.filter(index => !ids.includes(index))), layout])],
-      series, passed: false, avatars: { ...avatars }, timer, deadline: now + timers[timer].place, linkRecord: 0
+      series, passed: false, avatars: { ...avatars }, timer, deadline: null, linkRecord: 0
     };
     blocked.forEach(index => { game.board[index] = '#'; });
     if (seeds) {
@@ -253,8 +253,12 @@ globalThis.ColourLink = (() => {
     return Object.keys(game.pairs).filter(letter => game.pairs[letter].length === 2);
   }
 
+  function awaitingPlacement(game) {
+    return game.phase === 'place' && !game.passed;
+  }
+
   function canChallenge(game) {
-    return game.phase === 'place' && game.pairIndex > 0 && game.pending.length === 0 && !game.passed && linkLetters(game).length > 0;
+    return awaitingPlacement(game) && game.pairIndex > 0 && linkLetters(game).length > 0;
   }
 
   function challenge(game, now) {
@@ -263,8 +267,8 @@ globalThis.ColourLink = (() => {
     game.deadline = game.practice ? null : now + timers[game.timer].solve;
   }
 
-  function place(game, index, letter, now) {
-    if (canChallenge(game)) return 'Choose Challenge or Pass before placing letters.';
+  function place(game, index, letter) {
+    if (awaitingPlacement(game)) return 'Select Pass and place letters to start your clock.';
     if (game.pending.includes(index)) return removePlacement(game, index);
     if (game.pending.length === 2) return 'End your turn or remove one of your placements.';
     if (game.board[index] !== null) return 'Choose an empty square.';
@@ -287,7 +291,7 @@ globalThis.ColourLink = (() => {
     game.pairIndex++;
     game.player = 3 - game.player;
     game.passed = false;
-    game.deadline = now + timers[game.timer].place;
+    game.deadline = null;
     const slots = letters.reduce((total, key) => total + 2 - (game.pairs[key]?.length ?? 0), 0);
     if (slots < 2 || game.board.filter(value => value === null).length < 2) {
       if (linkLetters(game).length) challenge(game, now);
@@ -356,11 +360,15 @@ globalThis.ColourLink = (() => {
     if (game.player !== player) return 'Wait for your turn.';
     if (action.type === 'cell' && validIndex(action.index, game)) {
       return game.phase === 'place'
-        ? place(game, action.index, action.letter, now)
+        ? place(game, action.index, action.letter)
         : trace(game, action.index, now);
     }
     if (game.phase === 'place') {
-      if (action.type === 'pass' && canChallenge(game)) { game.passed = true; return; }
+      if (action.type === 'pass' && awaitingPlacement(game)) {
+        game.passed = true;
+        game.deadline = now + timers[game.timer].place;
+        return;
+      }
       if (action.type === 'challenge' && canChallenge(game)) return challenge(game, now);
       if (action.type === 'endTurn' && game.pending.length === 2) return endTurn(game, now);
       if (action.type === 'undo' && game.pending.length) return removePlacement(game, game.pending.at(-1));
@@ -389,5 +397,5 @@ globalThis.ColourLink = (() => {
     return 'That action is unavailable.';
   }
 
-  return { size, layouts, dimensions, dailyDate, makeDaily, dailyScore, compareDailyScores, seriesOver, letters, animals, adjacent, complete, linkLetters, canChallenge, makeMatch, act, timers };
+  return { size, layouts, dimensions, dailyDate, makeDaily, dailyScore, compareDailyScores, seriesOver, awaitingPlacement, letters, animals, adjacent, complete, linkLetters, canChallenge, makeMatch, act, timers };
 })();
