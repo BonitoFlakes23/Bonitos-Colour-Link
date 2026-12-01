@@ -115,6 +115,19 @@
     .chat { display: none; position: fixed; right: 12px; bottom: 65px; width: min(340px, calc(100vw - 24px)); z-index: 4; box-shadow: 0 6px 24px #0009; }
     .chat.open { display: block; }
   }
+  .music-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .music-control input { width: min(150px, 42vw); min-width: 0; padding: 0; accent-color: #8fe6ca; }
+  .arena > .match-panel.setup-bar { grid-area: 1 / 1 / 2 / -1; display: flex;
+    flex-wrap: wrap; align-items: end; gap: 10px 12px; }
+  .setup-bar > h2, .setup-bar > .status, .setup-bar > .feedback, .setup-bar > details {
+    flex-basis: 100%; margin: 0; min-height: 0;
+  }
+  .setup-bar > .feedback:empty { display: none; }
+  .setup-bar > .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+  .setup-bar #layoutPicker { display: contents; }
+  .setup-bar .field { flex: 1 1 135px; min-width: 0; margin: 0; }
+  .setup-bar .field select, .setup-bar .field input { width: 100%; min-width: 0; }
+  .setup-bar #layoutPreview { flex: 0 0 76px; width: 76px; margin: 0; align-self: center; }
 </style>
 </head>
 <body>
@@ -122,6 +135,11 @@
   <header>
     <h1>Colour <span>Link</span></h1>
     <p>Place matching letters. Challenge your opponent to connect them all.</p>
+    <label class="music-control" for="musicVolume">Music volume
+      <input id="musicVolume" type="range" min="0" max="100" step="1" value="35">
+      <output id="musicLevel" for="musicVolume">35%</output>
+    </label>
+    <audio id="backgroundMusic" preload="metadata" loop src="./background.mp3"></audio>
   </header>
   <div class="layout">
     <div class="room-bar panel" id="roomInfo" hidden>
@@ -147,7 +165,7 @@
           </div>
         </section>
           <div class="seat" id="seat2"><span class="avatar" aria-hidden="true"></span><strong>Player 2</strong><small class="series-score" id="score2" hidden></small><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
-        <aside class="panel match-panel">
+        <aside class="panel match-panel setup-bar" id="matchPanel">
           <h2 id="heading">Set up a match</h2>
           <p class="status" id="status" role="status">Two players share this device. Choose a board and press Play.</p>
           <label class="field" id="boardPicker">Starting board
@@ -226,7 +244,7 @@
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'mode', 'modePicker',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
   for (const width of new Set(layouts.map(layout => layout.size))) {
@@ -366,6 +384,7 @@
     const solving = state.phase === 'solve';
     const over = state.phase === 'over';
     const setup = state.phase === 'setup';
+    ui.matchPanel.classList.toggle('setup-bar', setup);
     const deciding = placing && ColourLink.canChallenge(state);
     const finishedSeries = over && ColourLink.seriesOver(state);
     const p1 = state.series.p1;
@@ -827,6 +846,84 @@
   }
 
   restoreRoom();
+</script>
+<script>
+  (() => {
+    const music = document.getElementById('backgroundMusic');
+    const volume = document.getElementById('musicVolume');
+    const level = document.getElementById('musicLevel');
+    const storageKey = 'colourLinkMusicVolume';
+    // Browsers use the same timeline regardless of when they enter a room.
+    const epoch = Date.UTC(2026, 11, 1);
+    let playRequested = false;
+    let audioContext;
+    let gain;
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved !== null && Number.isFinite(Number(saved))) volume.value = Number(saved);
+    } catch {}
+
+    function setVolume() {
+      const value = Number(volume.value) / 100;
+      level.value = volume.value + '%';
+      music.muted = value === 0;
+      if (gain) gain.gain.value = value;
+      else music.volume = value;
+    }
+
+    function sync(force = false) {
+      const duration = music.duration;
+      if (!Number.isFinite(duration) || duration <= 0 || music.seeking) return;
+      const elapsed = (Date.now() - epoch) / 1000;
+      const target = ((elapsed % duration) + duration) % duration;
+      const difference = Math.abs(music.currentTime - target);
+      if (force || Math.min(difference, duration - difference) > 1.25) {
+        music.currentTime = target;
+      }
+    }
+
+    async function startMusic() {
+      if (!music.paused || playRequested || music.error) return;
+      playRequested = true;
+      sync();
+      try { await music.play(); } catch { /* The next user gesture can retry. */ }
+      finally { playRequested = false; }
+    }
+
+    function onGesture() {
+      // Some mobile browsers ignore the media element's volume property.
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!audioContext && AudioContext && music.volume !== Number(volume.value) / 100) {
+        try {
+          audioContext = new AudioContext();
+          gain = audioContext.createGain();
+          music.volume = 1;
+          gain.gain.value = Number(volume.value) / 100;
+          audioContext.createMediaElementSource(music).connect(gain).connect(audioContext.destination);
+        } catch { /* Keep native playback when Web Audio is unavailable. */ }
+      }
+      if (audioContext?.state === 'suspended') audioContext.resume().catch(() => {});
+      void startMusic();
+    }
+
+    volume.addEventListener('input', () => {
+      setVolume();
+      try { localStorage.setItem(storageKey, volume.value); } catch {}
+      onGesture();
+    });
+    music.addEventListener('loadedmetadata', () => sync(true));
+    music.addEventListener('playing', () => sync());
+    document.addEventListener('click', onGesture);
+    document.addEventListener('keydown', onGesture);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !music.paused) sync();
+    });
+    setInterval(() => {
+      if (!document.hidden && !music.paused) sync();
+    }, 10000);
+    setVolume();
+    void startMusic();
+  })();
 </script>
 </body>
 </html>
