@@ -150,6 +150,14 @@
   .arena.solo-arena > .board-toolbar { grid-area: 2 / 1; }
   .arena.solo-arena > .board-panel { grid-area: 3 / 1; }
   #clock.elapsed { font-size: clamp(1.05rem, 3vw, 1.65rem); }
+  .mode-tabs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .mode-tabs button { flex: 0 1 150px; }
+  .mode-tabs [aria-selected="true"] { background: #8fe6ca; color: #10251e; border-color: #8fe6ca; font-weight: 750; }
+  #archive { flex-basis: 100%; }
+  #archive h3 { margin: 0 0 8px; }
+  #archiveList { display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 7px;
+    list-style: none; padding: 0; margin: 0 0 8px; }
+  #archiveList button { width: 100%; text-align: left; }
 </style>
 </head>
 <body>
@@ -177,6 +185,12 @@
     </div>
   </header>
   <div class="layout">
+    <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="Play mode">
+      <button class="action" id="modeLocal" type="button" role="tab" data-mode="local" aria-controls="matchPanel" aria-selected="true">Same device</button>
+      <button class="action" id="modeOnline" type="button" role="tab" data-mode="online" aria-controls="matchPanel" aria-selected="false" tabindex="-1">Online room</button>
+      <button class="action" id="modePractice" type="button" role="tab" data-mode="practice" aria-controls="matchPanel" aria-selected="false" tabindex="-1">Solo Practice</button>
+      <button class="action" id="modeDaily" type="button" role="tab" data-mode="daily" aria-controls="matchPanel" aria-selected="false" tabindex="-1">C-Linkle</button>
+    </div>
     <div class="room-bar panel" id="roomInfo" hidden>
       <label for="roomCode">Room code to share</label>
       <input id="roomCode" readonly size="10" spellcheck="false">
@@ -218,14 +232,12 @@
             </label>
             <div id="layoutPreview" role="img" aria-label="Board preview" hidden></div>
           </section>
-          <label class="field" id="modePicker">Play mode
-            <select id="mode"><option value="local">Same device</option><option value="online">Online room</option><option value="practice">Solo practice</option><option value="daily">C-Linkle</option></select>
-          </label>
           <label class="field" id="joinPicker" hidden>Join a friend's room
             <input id="roomInput" maxlength="10" autocomplete="off" placeholder="Room code">
           </label>
           <div class="controls">
             <button class="action primary" id="play">Play</button>
+            <button class="action" id="archiveToggle" type="button" aria-controls="archive" aria-expanded="false" hidden>Open archive</button>
             <button class="action" id="joinRoom" hidden>Join room</button>
             <button class="action" id="backToSetup" hidden>Back to setup</button>
             <button class="action" id="leaveRoom" hidden>Leave room</button>
@@ -237,6 +249,11 @@
             <button class="action" id="giveUp" hidden>Concede challenge</button>
             <button class="action" id="pause" hidden>Pause</button>
           </div>
+          <section id="archive" aria-labelledby="archiveHeading" hidden>
+            <h3 id="archiveHeading">C-Linkle archive</h3>
+            <ul id="archiveList"></ul>
+            <button class="action" id="archiveMore" type="button" hidden>Show older puzzles</button>
+          </section>
           <p id="dailyStats" class="daily-score" hidden></p>
           <p id="dailyBest" class="daily-score" hidden></p>
           <p class="feedback" id="feedback" role="status"></p>
@@ -291,7 +308,7 @@
   const palette = ['#ff8b89', '#ffc569', '#fde56f', '#a8e379', '#86e4c7', '#76ccff', '#bfa5ff', '#f4a8d1'];
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
-      'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'mode', 'modePicker',
+      'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'modeTabs', 'archive', 'archiveToggle', 'archiveList', 'archiveMore',
       'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'dailyStats', 'dailyBest', 'boardPanel', 'boardToolbar', 'arena', 'gameHeader', 'soloProfile', 'soloPortrait', 'soloAvatar', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
@@ -416,19 +433,60 @@
     return palette[alphabet.indexOf(letter) % palette.length];
   }
 
+  let mode = 'local';
+  const modeTabs = [...ui.modeTabs.querySelectorAll('[role="tab"]')];
+  let archiveOpen = false;
+  let archiveLimit = 24;
+  const firstPuzzle = Date.UTC(2026, 11, 1);
+  const dayMs = 86400000;
+  const archiveDateFormat = new Intl.DateTimeFormat('en-IE', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'
+  });
+
+  function puzzleNumber(date) {
+    return Math.floor((Date.parse(date) - firstPuzzle) / dayMs) + 1;
+  }
+
+  function renderArchive() {
+    const today = puzzleNumber(ColourLink.dailyDate());
+    const count = Math.max(0, Math.min(today, archiveLimit));
+    ui.archiveList.replaceChildren(...Array.from({ length: count }, (_, index) => {
+      const number = today - index;
+      const timestamp = firstPuzzle + (number - 1) * dayMs;
+      const date = ColourLink.dailyDate(timestamp);
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'action';
+      button.textContent = '#' + number + ' · ' + archiveDateFormat.format(timestamp) + (index === 0 ? ' (Today)' : '');
+      button.addEventListener('click', () => start(date));
+      item.append(button);
+      return item;
+    }));
+    ui.archiveMore.hidden = count >= today;
+  }
+
+  function chooseMode(next) {
+    if (state.phase !== 'setup' || connecting || mode === next) return;
+    mode = next;
+    archiveOpen = false;
+    archiveLimit = 24;
+    update();
+  }
+
   let dailyStartedAt = null;
   let dailyFinishedMs = null;
 
-  function start() {
+  function start(date = ColourLink.dailyDate()) {
     dailyStartedAt = dailyFinishedMs = null;
     const avatars = { p1: ui.soloAvatar.value, p2: ui.avatar2.value };
     ui.avatar1.value = avatars.p1;
-    if (ui.mode.value === 'daily') {
-      state = ColourLink.makeDaily(ColourLink.dailyDate(), avatars);
+    if (mode === 'daily') {
+      state = ColourLink.makeDaily(date, avatars);
       dailyStartedAt = performance.now();
     } else {
-      state = makeMatch(ui.mode.value === 'practice' ? 'xy' : ui.preset.value, avatars, Date.now(), state, selectedLayout(), { p1: 0, p2: 0, round: 1, length: Number(ui.seriesLength.value) }, ui.sizeFilter.value, ui.timerPreset.value);
-      if (ui.mode.value === 'practice') {
+      state = makeMatch(mode === 'practice' ? 'xy' : ui.preset.value, avatars, Date.now(), state, selectedLayout(), { p1: 0, p2: 0, round: 1, length: Number(ui.seriesLength.value) }, ui.sizeFilter.value, ui.timerPreset.value);
+      if (mode === 'practice') {
         state.practice = true;
         state.phase = 'solve';
         state.deadline = null;
@@ -612,8 +670,8 @@
     const deciding = placing && ColourLink.canChallenge(state);
     const practice = Boolean(state.practice);
     const daily = state.daily;
-    const dailySetup = setup && ui.mode.value === 'daily';
-    const practiceSetup = setup && ui.mode.value === 'practice';
+    const dailySetup = setup && mode === 'daily';
+    const practiceSetup = setup && mode === 'practice';
     ui.dailyStats.hidden = !daily;
     ui.dailyBest.hidden = !daily && !dailySetup;
     if (daily) ui.dailyStats.textContent = formatDailyScore(ColourLink.dailyScore(state));
@@ -639,17 +697,33 @@
     const p1 = state.series.p1;
     const p2 = state.series.p2;
     ui.roundLabel.hidden = setup;
-    ui.roundLabel.textContent = daily ? 'C-Linkle · ' + daily.date + ' UTC' : practice ? 'Solo practice' : finishedSeries
+    ui.roundLabel.textContent = daily ? 'C-Linkle #' + puzzleNumber(daily.date) + ' · ' + archiveDateFormat.format(Date.parse(daily.date)) : practice ? 'Solo practice' : finishedSeries
       ? (p1 === p2 ? 'Series drawn' : 'Player ' + (p1 > p2 ? 1 : 2) + ' wins the series')
       : 'Round ' + state.series.round + ' of ' + state.series.length;
     const layout = layouts[state.layout];
     rebuildBoard(layout.size, layout.height);
     ui.boardName.hidden = setup;
     ui.boardName.textContent = layout.name + ' · ' + dimensions(layout);
-    const onlineSetup = setup && ui.mode.value === 'online';
+    const onlineSetup = setup && mode === 'online';
     const canMove = !online || (online.ready && online.player === state.player);
     ui.matchPanel.classList.toggle('decision-needed', deciding && canMove);
-    ui.modePicker.hidden = !setup;
+    ui.modeTabs.hidden = !setup;
+    if (setup) {
+      ui.matchPanel.setAttribute('role', 'tabpanel');
+      for (const tab of modeTabs) {
+        const selected = tab.dataset.mode === mode;
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        if (selected) ui.matchPanel.setAttribute('aria-labelledby', tab.id);
+      }
+    } else {
+      ui.matchPanel.removeAttribute('role');
+      ui.matchPanel.removeAttribute('aria-labelledby');
+    }
+    ui.archiveToggle.hidden = !dailySetup;
+    ui.archiveToggle.setAttribute('aria-expanded', String(dailySetup && archiveOpen));
+    ui.archiveToggle.textContent = archiveOpen ? 'Close archive' : 'Open archive';
+    ui.archive.hidden = !dailySetup || !archiveOpen;
     ui.joinPicker.hidden = ui.joinRoom.hidden = !onlineSetup;
     ui.backToSetup.hidden = setup || Boolean(online);
     ui.leaveRoom.hidden = !online;
@@ -667,7 +741,7 @@
     ui.timerPicker.hidden = practice || practiceSetup || dailySetup || (!setup && !(finishedSeries && (!online || online.player === 1)));
     ui.seriesPicker.hidden = practice || practiceSetup || dailySetup || (!setup && !(finishedSeries && (!online || online.player === 1)));
     ui.play.disabled = ui.joinRoom.disabled = connecting;
-    ui.play.textContent = daily && over ? 'Retry C-Linkle' : dailySetup ? 'Play C-Linkle' : practice && over ? 'Next puzzle' : practiceSetup ? 'Start practice' : over ? (finishedSeries ? 'New series' : 'Next round') : onlineSetup ? 'Create room' : 'Play';
+    ui.play.textContent = daily && over ? 'Retry C-Linkle' : dailySetup ? 'Play today’s C-Linkle' : practice && over ? 'Next puzzle' : practiceSetup ? 'Start practice' : over ? (finishedSeries ? 'New series' : 'Next round') : onlineSetup ? 'Create room' : 'Play';
     const showingChat = Boolean(online?.ready);
     ui.chat.hidden = ui.chatToggle.hidden = !showingChat;
     ui.playArea.classList.toggle('with-chat', showingChat);
@@ -954,16 +1028,39 @@
     state = { ...makeMatch('empty', { p1: ui.avatar1.value, p2: ui.avatar2.value }),
       phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
     pickedLetter = '';
+    if (mode === 'daily' && archiveOpen) renderArchive();
     update(message);
   }
 
-  ui.mode.addEventListener('change', () => update());
+  modeTabs.forEach(tab => tab.addEventListener('click', () => chooseMode(tab.dataset.mode)));
+  ui.modeTabs.addEventListener('keydown', event => {
+    const index = modeTabs.indexOf(event.target);
+    if (index < 0 || connecting) return;
+    const last = modeTabs.length - 1;
+    const next = { ArrowLeft: (index + last) % modeTabs.length,
+      ArrowRight: (index + 1) % modeTabs.length, Home: 0, End: last }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    chooseMode(modeTabs[next].dataset.mode);
+    modeTabs[next].focus();
+  });
+  ui.archiveToggle.addEventListener('click', () => {
+    archiveOpen = !archiveOpen;
+    if (archiveOpen) renderArchive();
+    update();
+  });
+  ui.archiveMore.addEventListener('click', () => {
+    const next = ui.archiveList.children.length;
+    archiveLimit += 24;
+    renderArchive();
+    ui.archiveList.children[next]?.firstElementChild?.focus();
+  });
   ui.soloAvatar.addEventListener('change', () => renderPortrait(ui.soloPortrait, ui.soloAvatar.value, 'fox'));
   ui.play.addEventListener('click', () => {
     const settings = { preset: ui.preset.value, layout: selectedLayout(), width: ui.sizeFilter.value, length: Number(ui.seriesLength.value),
       timer: state.phase === 'over' && !ColourLink.seriesOver(state) ? state.timer : ui.timerPreset.value };
     if (online) return void sendAction('restart', settings);
-    if (state.practice) return start();
+    if (state.practice) return start(state.daily?.date);
     if (state.phase === 'over') {
       const room = { match: state };
       act(room, 1, { type: 'restart', ...settings });
@@ -971,14 +1068,14 @@
       pickedLetter = '';
       return update();
     }
-    if (ui.mode.value === 'online') return void connect(false);
+    if (mode === 'online') return void connect(false);
     start();
   });
   ui.backToSetup.addEventListener('click', () => {
     if (online || state.phase === 'setup') return;
     if (state.phase !== 'over' && !confirm('End this local match and return to setup?')) return;
     resetToSetup();
-    ui.mode.focus();
+    modeTabs.find(tab => tab.dataset.mode === mode)?.focus();
   });
   ui.joinRoom.addEventListener('click', () => connect(true));
   ui.leaveRoom.addEventListener('click', async () => {
@@ -1226,7 +1323,7 @@
     if (invitedRoom && code !== invitedRoom) return;
     if (!code) return;
     connecting = true;
-    ui.mode.value = 'online';
+    mode = 'online';
     update('Rejoining your room…');
     try {
       const rooms = await backend();
@@ -1241,7 +1338,7 @@
 
   const invitedRoom = new URLSearchParams(location.search).get('room')?.toUpperCase();
   if (/^[0-9A-F]{10}$/.test(invitedRoom ?? '')) {
-    ui.mode.value = 'online';
+    mode = 'online';
     ui.roomInput.value = invitedRoom;
     update();
     ui.joinRoom.focus();
