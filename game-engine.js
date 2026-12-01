@@ -58,6 +58,16 @@ globalThis.ColourLink = (() => {
     Math.max(dx, dy) >= 3 && (dx + dy <= 12 || Math.max(dx, dy) <= 6));
   addLayout('Garden Maze', 15, false, (r, c) =>
     !([3, 7, 11].includes(r) && !(r === 7 ? [2, 3, 7, 11, 12] : [1, 5, 9, 13]).includes(c)));
+  layouts.push(
+    { name: 'Open Rectangle', size: 10, height: 11, silhouette: false, blocked: [] },
+    { name: 'Twin Barriers (fixed X/Y)', size: 9, height: 11, silhouette: false,
+      blocked: [46, 47, 48, 50, 51, 52], seeds: { X: [11, 88], Y: [24, 73] } }
+  );
+
+  function dimensions(layout) {
+    return layout.size + ' × ' + (layout.height ?? layout.size);
+  }
+
   const timers = {
     quick: { place: 60000, solve: 90000 },
     standard: { place: 120000, solve: 180000 },
@@ -71,22 +81,27 @@ globalThis.ColourLink = (() => {
 
   function makeMatch(preset, avatars, now = Date.now(), previous = null, selected = null, series = { p1: 0, p2: 0, round: 1, length: 5 }, widthFilter = null, timer = 'standard') {
     const all = layouts.map((_, index) => index);
-    const filtered = all.filter(index => layouts[index].size === widthFilter);
+    const filtered = all.filter(index => dimensions(layouts[index]) === widthFilter || layouts[index].size === widthFilter);
     const ids = filtered.length ? filtered : all;
     const seen = previous?.seenLayouts ?? (previous ? [previous.layout] : []);
     const remaining = ids.filter(index => !seen.includes(index));
     const unused = ids.filter(index => index !== previous?.layout);
     const pool = remaining.length ? remaining : unused.length ? unused : ids;
     const layout = Number.isInteger(selected) && layouts[selected] ? selected : pool[Math.floor(Math.random() * pool.length)];
-    const { size: width, blocked } = layouts[layout];
+    const { size: width, height = width, blocked, seeds } = layouts[layout];
     const game = {
-      phase: 'place', board: Array(width * width).fill(null), pairs: {}, routes: {}, player: series.round % 2 ? 1 : 2,
+      phase: 'place', board: Array(width * height).fill(null), pairs: {}, routes: {}, player: series.round % 2 ? 1 : 2,
       pairIndex: 0, pending: [], active: null, winner: null, result: '',
       layout, seenLayouts: [...new Set([...(remaining.length ? seen : seen.filter(index => !ids.includes(index))), layout])],
       series, passed: false, avatars: { ...avatars }, timer, deadline: now + timers[timer].place, linkRecord: 0
     };
     blocked.forEach(index => { game.board[index] = '#'; });
-    if (preset === 'xy') {
+    if (seeds) {
+      for (const [letter, [a, b]] of Object.entries(seeds)) {
+        game.board[a] = game.board[b] = letter;
+        game.pairs[letter] = [a, b];
+      }
+    } else if (preset === 'xy') {
       // Choose two disjoint straight routes on open squares.
       const options = [];
       for (let first = 0; first < game.board.length; first++) {
@@ -262,5 +277,5 @@ globalThis.ColourLink = (() => {
     return 'That action is unavailable.';
   }
 
-  return { size, layouts, seriesOver, letters, animals, adjacent, complete, linkLetters, canChallenge, makeMatch, act, timers };
+  return { size, layouts, dimensions, seriesOver, letters, animals, adjacent, complete, linkLetters, canChallenge, makeMatch, act, timers };
 })();

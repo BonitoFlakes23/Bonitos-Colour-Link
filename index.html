@@ -93,7 +93,7 @@
   .link-chip.active-link { border-color: #8fe6ca; color: #8fe6ca; }
   #layoutPreview { display: grid; width: min(100%, 150px); aspect-ratio: 1;
     gap: 1px; background: #39465d; margin: 10px auto 0; }
-  #layoutPreview span { background: #f0eee3; }
+  #layoutPreview span { background: #f0eee3; color: #141825; font-size: 7px; line-height: 1; text-align: center; }
   #layoutPreview span.blocked { background: #182133; }
   .has-chat { max-width: 1330px; }
   .play-area, .room-bar { grid-column: 1 / -1; }
@@ -254,10 +254,10 @@
   <h2>Paused</h2>
   <form method="dialog" class="controls"><button class="action primary">Resume</button></form>
 </dialog>
-<script src="./game-engine.js?v=play1"></script>
+<script src="./game-engine.js?v=rect1"></script>
 <script>
   'use strict';
-  const { size: defaultSize, layouts, letters, adjacent, makeMatch, act } = ColourLink;
+  const { size: defaultSize, layouts, dimensions, letters, adjacent, makeMatch, act } = ColourLink;
   const alphabet = letters;
   const palette = ['#ff8b89', '#ffc569', '#fde56f', '#a8e379', '#86e4c7', '#76ccff', '#bfa5ff', '#f4a8d1'];
   const ui = Object.fromEntries(
@@ -266,8 +266,8 @@
       'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
-  for (const width of new Set(layouts.map(layout => layout.size))) {
-    ui.sizeFilter.add(new Option(width + ' × ' + width, String(width)));
+  for (const label of new Set(layouts.map(dimensions))) {
+    ui.sizeFilter.add(new Option(label, label));
   }
 
   function refreshBoardOptions() {
@@ -275,8 +275,8 @@
     ui.layoutChoice.replaceChildren();
     ui.layoutChoice.add(new Option('Random', ''));
     layouts.forEach((layout, index) => {
-      if (!ui.sizeFilter.value || Number(ui.sizeFilter.value) === layout.size) {
-        ui.layoutChoice.add(new Option(layout.name + ' · ' + layout.size + ' × ' + layout.size, String(index)));
+      if (!ui.sizeFilter.value || ui.sizeFilter.value === dimensions(layout)) {
+        ui.layoutChoice.add(new Option(layout.name + ' · ' + dimensions(layout), String(index)));
       }
     });
     if ([...ui.layoutChoice.options].some(option => option.value === previous)) ui.layoutChoice.value = previous;
@@ -292,11 +292,16 @@
     ui.layoutPreview.hidden = !layout;
     if (!layout) return;
     ui.layoutPreview.style.gridTemplateColumns = 'repeat(' + layout.size + ', 1fr)';
+    const height = layout.height ?? layout.size;
+    ui.layoutPreview.style.aspectRatio = layout.size + ' / ' + height;
     ui.layoutPreview.setAttribute('aria-label', layout.name + ' board preview');
+    const seeds = new Map(Object.entries(layout.seeds ?? {}).flatMap(([letter, cells]) =>
+      cells.map(index => [index, letter])));
     const blocked = new Set(layout.blocked);
-    ui.layoutPreview.replaceChildren(...Array.from({ length: layout.size ** 2 }, (_, index) => {
+    ui.layoutPreview.replaceChildren(...Array.from({ length: layout.size * height }, (_, index) => {
       const cell = document.createElement('span');
       cell.classList.toggle('blocked', blocked.has(index));
+      cell.textContent = seeds.get(index) ?? '';
       return cell;
     }));
   }
@@ -350,14 +355,14 @@
   let cells = [];
   let size = defaultSize;
 
-  function rebuildBoard(width) {
-    if (cells.length === width ** 2) return;
+  function rebuildBoard(width, height = width) {
+    if (size === width && cells.length === width * height) return;
     size = width;
     for (const cell of cells) cell.remove();
     ui.board.style.setProperty('--board-size', width);
-    ui.board.setAttribute('aria-label', width + ' by ' + width + ' grid');
-    ui.lines.setAttribute('viewBox', '0 0 ' + width + ' ' + width);
-    cells = Array.from({ length: width ** 2 }, (_, index) => {
+    ui.board.setAttribute('aria-label', width + ' columns by ' + height + ' rows');
+    ui.lines.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    cells = Array.from({ length: width * height }, (_, index) => {
       const cell = document.createElement('button');
       cell.type = 'button';
       cell.className = 'cell';
@@ -367,7 +372,7 @@
       });
       cell.dataset.index = index;
       cell.classList.toggle('last-column', index % width === width - 1);
-      cell.classList.toggle('last-row', index >= width * (width - 1));
+      cell.classList.toggle('last-row', index >= width * (height - 1));
       cell.addEventListener('click', event => {
         if (!suppressClick || event.detail === 0) perform('cell', { index, letter: pickedLetter });
       });
@@ -383,7 +388,7 @@
   }
 
   function start() {
-    state = makeMatch(ui.mode.value === 'practice' ? 'xy' : ui.preset.value, { p1: ui.avatar1.value, p2: ui.avatar2.value }, Date.now(), state, selectedLayout(), { p1: 0, p2: 0, round: 1, length: Number(ui.seriesLength.value) }, Number(ui.sizeFilter.value), ui.timerPreset.value);
+    state = makeMatch(ui.mode.value === 'practice' ? 'xy' : ui.preset.value, { p1: ui.avatar1.value, p2: ui.avatar2.value }, Date.now(), state, selectedLayout(), { p1: 0, p2: 0, round: 1, length: Number(ui.seriesLength.value) }, ui.sizeFilter.value, ui.timerPreset.value);
     if (ui.mode.value === 'practice') {
       state.practice = true;
       state.phase = 'solve';
@@ -503,9 +508,9 @@
       ? (p1 === p2 ? 'Series drawn' : 'Player ' + (p1 > p2 ? 1 : 2) + ' wins the series')
       : 'Round ' + state.series.round + ' of ' + state.series.length;
     const layout = layouts[state.layout];
-    rebuildBoard(layout.size);
+    rebuildBoard(layout.size, layout.height);
     ui.boardName.hidden = setup;
-    ui.boardName.textContent = layout.name + ' · ' + size + ' × ' + size;
+    ui.boardName.textContent = layout.name + ' · ' + dimensions(layout);
     const onlineSetup = setup && ui.mode.value === 'online';
     const canMove = !online || (online.ready && online.player === state.player);
     ui.matchPanel.classList.toggle('decision-needed', deciding && canMove);
@@ -774,7 +779,7 @@
     update();
     try {
       const rooms = await backend();
-      const session = joining ? await rooms.join(code, ui.avatar2.value) : await rooms.create(ui.preset.value, ui.avatar1.value, selectedLayout(), Number(ui.sizeFilter.value), Number(ui.seriesLength.value), ui.timerPreset.value);
+      const session = joining ? await rooms.join(code, ui.avatar2.value) : await rooms.create(ui.preset.value, ui.avatar1.value, selectedLayout(), ui.sizeFilter.value, Number(ui.seriesLength.value), ui.timerPreset.value);
       trackRoom(rooms, session.code, session.data);
     } catch (error) {
       update(roomError(error));
@@ -824,7 +829,7 @@
 
   ui.mode.addEventListener('change', () => update());
   ui.play.addEventListener('click', () => {
-    const settings = { preset: ui.preset.value, layout: selectedLayout(), width: Number(ui.sizeFilter.value), length: Number(ui.seriesLength.value),
+    const settings = { preset: ui.preset.value, layout: selectedLayout(), width: ui.sizeFilter.value, length: Number(ui.seriesLength.value),
       timer: state.phase === 'over' && !ColourLink.seriesOver(state) ? state.timer : ui.timerPreset.value };
     if (online) return void sendAction('restart', settings);
     if (state.practice) return start();
