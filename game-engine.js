@@ -64,6 +64,21 @@ globalThis.ColourLink = (() => {
       blocked: [46, 47, 48, 50, 51, 52], seeds: { X: [11, 88], Y: [24, 73] } }
   );
 
+  layouts.push(
+    { name: 'Offset Gates', size: 8, height: 12, silhouette: false,
+      blocked: [25, 26, 27, 28, 29, 66, 67, 68, 69, 70] },
+    { name: 'Split Bridges', size: 12, height: 10, silhouette: false,
+      blocked: [16, 20, 28, 32, 44, 52, 56, 64, 68, 76, 88, 92, 100, 104] },
+    { name: 'Staggered Steps', size: 7, height: 13, silhouette: false,
+      blocked: [21, 22, 23, 24, 45, 46, 47, 48, 63, 64, 65, 66] },
+    { name: 'Long Crossing', size: 14, height: 9, silhouette: false,
+      blocked: [29, 30, 31, 32, 33, 34, 36, 37, 38, 39, 40, 85, 86, 87, 88, 89, 90, 92, 93, 94, 95, 96] },
+    { name: 'Courtyard', size: 10, height: 13, silhouette: false,
+      blocked: [32, 34, 35, 36, 37, 42, 47, 52, 57, 62, 67, 72, 77, 82, 87, 92, 93, 94, 95, 97] },
+    { name: 'Switchback', size: 11, height: 8, silhouette: false,
+      blocked: [2, 8, 13, 19, 24, 27, 30, 35, 38, 41, 46, 49, 52, 57, 60, 63, 71, 82] }
+  );
+
   function dimensions(layout) {
     return layout.size + ' × ' + (layout.height ?? layout.size);
   }
@@ -141,7 +156,9 @@ globalThis.ColourLink = (() => {
       return Math.floor(seed / 4294967296 * bound);
     }
 
-    const layout = random(layouts.length);
+    // Keep already published C-Linkle dates on their original board pool.
+    const poolSize = date < '2026-12-02' ? 22 : layouts.length;
+    const layout = random(poolSize);
     const game = makeMatch('empty', avatars, 0, null, layout);
     const width = layouts[layout].size;
     const available = game.board.flatMap((cell, index) => cell === null ? [index] : []);
