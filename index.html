@@ -23,10 +23,9 @@
   .seat.current { border-color: var(--seat); color: #fff; box-shadow: 0 0 20px color-mix(in srgb, var(--seat) 43%, transparent); }
   #seat1 { --seat: #8fe6ca; }
   #seat2 { --seat: #e6a5ff; }
-  .arena > .match-panel { grid-area: 3 / 2; min-width: 0; }
-  .arena > .board-panel { grid-area: 2 / 2; min-width: 0; }
-  .arena > #seat1 { grid-area: 2 / 1; }
-  .arena > #seat2 { grid-area: 2 / 3; }
+    .arena > .board-panel { grid-area: 3 / 2; min-width: 0; }
+  .arena > #seat1 { grid-area: 3 / 1; }
+  .arena > #seat2 { grid-area: 3 / 3; }
   input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #4a5b75; min-width: 0; }
   .room { overflow-wrap: anywhere; }
   .panel { background: #1a2231; border: 1px solid #303b50; border-radius: 17px; padding: 18px; }
@@ -70,7 +69,7 @@
   #letters button { width: 35px; height: 35px; border-radius: 50%; border: 2px solid transparent; font-weight: 800; color: #151c29; }
   #letters button[aria-pressed=true] { border-color: #fff; outline: 1px solid #fff; }
   #letters button:disabled { opacity: .43; cursor: default; }
-  .board-toolbar { grid-area: 1 / 2; min-width: 0; }
+  .board-toolbar { grid-area: 2 / 2; min-width: 0; }
   .board-toolbar:has(> :not([hidden])) { display: block; }
   .board-toolbar:not(:has(> :not([hidden]))) { display: none; }
   #clock { margin: 0; text-align: center; }
@@ -117,17 +116,21 @@
   }
   .music-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .music-control input { width: min(150px, 42vw); min-width: 0; padding: 0; accent-color: #8fe6ca; }
-  .arena > .match-panel.setup-bar { grid-area: 1 / 1 / 2 / -1; display: flex;
+  .arena > .match-panel { grid-area: 1 / 1 / 2 / -1; min-width: 0; display: flex;
     flex-wrap: wrap; align-items: end; gap: 10px 12px; }
-  .setup-bar > h2, .setup-bar > .status, .setup-bar > .feedback, .setup-bar > details {
+  .match-panel > h2, .match-panel > .status, .match-panel > .feedback, .match-panel > details {
     flex-basis: 100%; margin: 0; min-height: 0;
   }
-  .setup-bar > .feedback:empty { display: none; }
-  .setup-bar > .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
-  .setup-bar #layoutPicker { display: contents; }
-  .setup-bar .field { flex: 1 1 135px; min-width: 0; margin: 0; }
-  .setup-bar .field select, .setup-bar .field input { width: 100%; min-width: 0; }
-  .setup-bar #layoutPreview { flex: 0 0 76px; width: 76px; margin: 0; align-self: center; }
+  .match-panel > .feedback:empty { display: none; }
+  .match-panel > .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+  .match-panel #layoutPicker { display: contents; }
+  .match-panel .field { flex: 1 1 135px; min-width: 0; margin: 0; }
+  .match-panel .field select, .match-panel .field input { width: 100%; min-width: 0; }
+  .match-panel #layoutPreview { flex: 0 0 76px; width: 76px; margin: 0; align-self: center; }
+  .match-panel.decision-needed { position: sticky; top: 8px; z-index: 3; border-color: #8fe6ca; }
+  .match-panel.decision-needed > .controls { flex-basis: 100%; }
+  #challenge, #pass { order: -1; }
+  #pass:not(:disabled) { border-color: #8fe6ca; }
 </style>
 </head>
 <body>
@@ -151,21 +154,7 @@
     </div>
     <div class="play-area" id="playArea">
       <div class="arena">
-        <div class="board-toolbar">
-          <p id="boardName" hidden></p>
-          <p id="roundLabel" hidden></p>
-          <div id="linkChecklist" aria-label="Link checklist" hidden></div>
-          <p id="clock" role="timer" aria-label="Time remaining" hidden></p>
-          <div id="letters" aria-label="Choose a letter" role="group" hidden></div>
-        </div>
-          <div class="seat" id="seat1"><span class="avatar" aria-hidden="true"></span><strong>Player 1</strong><small class="series-score" id="score1" hidden></small><small id="seatStatus1"></small><label class="portrait-picker" id="avatarPicker1">Portrait<select id="avatar1" aria-label="Player 1 portrait"></select></label></div>
-        <section class="panel board-panel" aria-label="Game board">
-          <div class="board" id="board" role="group" aria-label="9 by 9 grid">
-            <svg id="lines" viewBox="0 0 9 9" preserveAspectRatio="none" aria-hidden="true"></svg>
-          </div>
-        </section>
-          <div class="seat" id="seat2"><span class="avatar" aria-hidden="true"></span><strong>Player 2</strong><small class="series-score" id="score2" hidden></small><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
-        <aside class="panel match-panel setup-bar" id="matchPanel">
+        <aside class="panel match-panel" id="matchPanel">
           <h2 id="heading">Set up a match</h2>
           <p class="status" id="status" role="status">Two players share this device. Choose a board and press Play.</p>
           <label class="field" id="boardPicker">Starting board
@@ -200,7 +189,7 @@
             <button class="action" id="joinRoom" hidden>Join room</button>
             <button class="action" id="backToSetup" hidden>Back to setup</button>
             <button class="action" id="leaveRoom" hidden>Leave room</button>
-            <button class="action" id="challenge" hidden>Challenge opponent</button>
+            <button class="action primary" id="challenge" hidden>Challenge opponent</button>
             <button class="action" id="pass" hidden>Pass and place letters</button>
             <button class="action" id="undo" hidden>Undo placement</button>
             <button class="action" id="clear" hidden>Clear selected route</button>
@@ -217,6 +206,20 @@
             <p>Use clicks or taps, or use the arrow keys to move around the board and Enter or Space to select a square.</p>
           </details>
         </aside>
+        <div class="board-toolbar">
+          <p id="boardName" hidden></p>
+          <p id="roundLabel" hidden></p>
+          <div id="linkChecklist" aria-label="Link checklist" hidden></div>
+          <p id="clock" role="timer" aria-label="Time remaining" hidden></p>
+          <div id="letters" aria-label="Choose a letter" role="group" hidden></div>
+        </div>
+          <div class="seat" id="seat1"><span class="avatar" aria-hidden="true"></span><strong>Player 1</strong><small class="series-score" id="score1" hidden></small><small id="seatStatus1"></small><label class="portrait-picker" id="avatarPicker1">Portrait<select id="avatar1" aria-label="Player 1 portrait"></select></label></div>
+        <section class="panel board-panel" aria-label="Game board">
+          <div class="board" id="board" role="group" aria-label="9 by 9 grid">
+            <svg id="lines" viewBox="0 0 9 9" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+        </section>
+          <div class="seat" id="seat2"><span class="avatar" aria-hidden="true"></span><strong>Player 2</strong><small class="series-score" id="score2" hidden></small><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
       </div>
       <section id="chat" class="panel chat" hidden>
         <h2>Room chat</h2>
@@ -384,7 +387,6 @@
     const solving = state.phase === 'solve';
     const over = state.phase === 'over';
     const setup = state.phase === 'setup';
-    ui.matchPanel.classList.toggle('setup-bar', setup);
     const deciding = placing && ColourLink.canChallenge(state);
     const finishedSeries = over && ColourLink.seriesOver(state);
     const p1 = state.series.p1;
@@ -399,6 +401,7 @@
     ui.boardName.textContent = layout.name + ' · ' + size + ' × ' + size;
     const onlineSetup = setup && ui.mode.value === 'online';
     const canMove = !online || (online.ready && online.player === state.player);
+    ui.matchPanel.classList.toggle('decision-needed', deciding && canMove);
     ui.modePicker.hidden = !setup;
     ui.joinPicker.hidden = ui.joinRoom.hidden = !onlineSetup;
     ui.backToSetup.hidden = setup || Boolean(online);
@@ -455,7 +458,7 @@
       ui.status.textContent = 'Share the room code with your opponent.';
     } else if (placing) {
       const remaining = state.pending === null ? 2 : 1;
-      ui.status.textContent = deciding ? 'Challenge the previous player, or pass and place two letters.' : remaining === 1 ? 'Place one more letter.'
+      ui.status.textContent = deciding ? (canMove ? 'Choose Challenge opponent or Pass and place letters.' : 'Waiting for Player ' + state.player + ' to challenge or pass.') : remaining === 1 ? 'Place one more letter.'
         : 'Pick a letter to place. You can choose a different letter for your second square.';
     } else if (solving) {
       const links = ColourLink.linkLetters(state);
