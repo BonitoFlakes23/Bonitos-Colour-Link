@@ -91,6 +91,25 @@
     gap: 1px; background: #39465d; margin: 10px auto 0; }
   #layoutPreview span { background: #f0eee3; }
   #layoutPreview span.blocked { background: #182133; }
+  .has-chat { max-width: 1330px; }
+  .play-area, .room-bar { grid-column: 1 / -1; }
+  .play-area { min-width: 0; }
+  .room-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+  #roomCode { font: 800 1.15rem ui-monospace, monospace; letter-spacing: .1em; width: 14ch; }
+  #copyStatus { color: #8fe6ca; }
+  .chat { border: 1px solid #39465d; min-width: 0; }
+  #messages { max-height: min(45vh, 20rem); min-height: 5rem; }
+  #chatToggle { display: none; }
+  @media (min-width: 1000px) {
+    .play-area.with-chat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 310px); align-items: start; gap: 16px; }
+    .play-area.with-chat .arena { grid-column: 1; }
+    .chat { position: sticky; top: 12px; }
+  }
+  @media (max-width: 999px) {
+    #chatToggle { display: block; position: fixed; right: 12px; bottom: 12px; z-index: 4; }
+    .chat { display: none; position: fixed; right: 12px; bottom: 65px; width: min(340px, calc(100vw - 24px)); z-index: 4; box-shadow: 0 6px 24px #0009; }
+    .chat.open { display: block; }
+  }
 </style>
 </head>
 <body>
@@ -107,6 +126,14 @@
       <p id="clock" role="timer" aria-label="Time remaining" hidden></p>
       <div id="letters" aria-label="Choose a letter" role="group" hidden></div>
     </div>
+    <div class="room-bar panel" id="roomInfo" hidden>
+      <label for="roomCode">Room code to share</label>
+      <input id="roomCode" readonly size="10" spellcheck="false">
+      <button class="action primary" id="copyCode" type="button">Copy code</button>
+      <small id="roomSeat"></small>
+      <small id="copyStatus" role="status"></small>
+    </div>
+    <div class="play-area" id="playArea">
     <div class="arena">
       <div class="seat" id="seat1"><span class="avatar" aria-hidden="true"></span><strong>Player 1</strong><small class="series-score" id="score1" hidden></small><small id="seatStatus1"></small><label class="portrait-picker" id="avatarPicker1">Portrait<select id="avatar1" aria-label="Player 1 portrait"></select></label></div>
     <section class="panel board-panel" aria-label="Game board">
@@ -115,6 +142,17 @@
       </div>
     </section>
       <div class="seat" id="seat2"><span class="avatar" aria-hidden="true"></span><strong>Player 2</strong><small class="series-score" id="score2" hidden></small><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
+    </div>
+      <section id="chat" class="panel chat" hidden>
+        <h2>Room chat</h2>
+        <ul id="messages" role="log" aria-label="Chat messages"></ul>
+        <form id="chatForm">
+          <input id="chatInput" aria-label="Message" maxlength="240" autocomplete="off" placeholder="Type a message" required>
+          <button class="action" id="chatSend">Send</button>
+        </form>
+        <p id="chatError" role="status"></p>
+      </section>
+      <button class="action primary" id="chatToggle" type="button" aria-controls="chat" aria-expanded="false" hidden>Chat</button>
     </div>
     <aside class="panel match-panel">
       <h2 id="heading">Set up a match</h2>
@@ -146,7 +184,6 @@
       <label class="field" id="joinPicker" hidden>Join a friend's room
         <input id="roomInput" maxlength="10" autocomplete="off" placeholder="Room code">
       </label>
-      <p class="room" id="roomInfo" hidden></p>
       <div class="controls">
         <button class="action primary" id="play">Play</button>
         <button class="action" id="joinRoom" hidden>Join room</button>
@@ -160,15 +197,6 @@
         <button class="action" id="pause" hidden>Pause</button>
       </div>
       <p class="feedback" id="feedback" role="status"></p>
-      <section id="chat" class="chat" hidden>
-        <h2>Room chat</h2>
-        <ul id="messages" role="log" aria-label="Chat messages"></ul>
-        <form id="chatForm">
-          <input id="chatInput" aria-label="Message" maxlength="240" autocomplete="off" placeholder="Type a message" required>
-          <button class="action" id="chatSend">Send</button>
-        </form>
-        <p id="chatError" role="status"></p>
-      </section>
       <details>
         <summary>How to play</summary>
         <p>Place any two letters within two minutes. You can place different letters or complete a matching pair. Each letter can appear at most twice. Dark squares are walls. When matching pairs exist, choose Challenge or Pass before your next placement turn.</p>
@@ -193,7 +221,7 @@
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'mode', 'modePicker',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
   for (const width of new Set(layouts.map(layout => layout.size))) {
@@ -352,14 +380,22 @@
     ui.backToSetup.hidden = setup || Boolean(online);
     ui.leaveRoom.hidden = !online;
     ui.roomInfo.hidden = !online;
-    ui.roomInfo.textContent = online ? 'Room ' + online.code + ' · You are Player ' + online.player : '';
+    if (ui.roomCode.value !== (online?.code ?? '')) {
+      ui.roomCode.value = online?.code ?? '';
+      ui.copyStatus.textContent = '';
+    }
+    ui.roomSeat.textContent = online ? 'You are Player ' + online.player : '';
     ui.boardPicker.hidden = !setup && !(over && (!online || online.player === 1));
     ui.play.hidden = !setup && !(over && (!online || online.player === 1));
     ui.layoutPicker.hidden = ui.boardPicker.hidden;
     ui.seriesPicker.hidden = !setup && !(finishedSeries && (!online || online.player === 1));
     ui.play.disabled = ui.joinRoom.disabled = connecting;
     ui.play.textContent = over ? (finishedSeries ? 'New series' : 'Next round') : onlineSetup ? 'Create room' : 'Play';
-    ui.chat.hidden = !online?.ready;
+    const showingChat = Boolean(online?.ready);
+    ui.chat.hidden = ui.chatToggle.hidden = !showingChat;
+    ui.playArea.classList.toggle('with-chat', showingChat);
+    ui.playArea.closest('main').classList.toggle('has-chat', showingChat);
+    if (!showingChat) setChatOpen(false);
     ui.chatInput.disabled = ui.chatSend.disabled = !online?.ready;
     for (const player of [1, 2]) {
       const editable = !online || player === online.player;
@@ -639,6 +675,34 @@
       }
     });
   }
+
+  function setChatOpen(open) {
+    ui.chat.classList.toggle('open', open);
+    ui.chatToggle.setAttribute('aria-expanded', String(open));
+    ui.chatToggle.textContent = open ? 'Close chat' : 'Chat';
+  }
+
+  ui.chatToggle.addEventListener('click', () => {
+    const open = ui.chatToggle.getAttribute('aria-expanded') !== 'true';
+    setChatOpen(open);
+    if (open) ui.chatInput.focus();
+  });
+
+  ui.copyCode.addEventListener('click', async () => {
+    const code = online?.code;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      if (online?.code === code) ui.copyStatus.textContent = 'Copied!';
+    } catch {
+      if (online?.code !== code) return;
+      ui.roomCode.focus();
+      ui.roomCode.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch {}
+      ui.copyStatus.textContent = copied ? 'Copied!' : 'Code selected. Press Ctrl+C or use Copy.';
+    }
+  });
 
   ui.chatForm.addEventListener('submit', async event => {
     event.preventDefault();
