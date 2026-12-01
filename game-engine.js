@@ -6,7 +6,7 @@ globalThis.ColourLink = (() => {
   const animals = { fox: '🦊', cat: '🐱', panda: '🐼', frog: '🐸', koala: '🐨', rabbit: '🐰' };
   const walls = [
     [],
-    [20,21,22,23,24,29,33,38,40,42,47,51,56,57,58,59,60],
+    [20,21,23,24,29,33,38,40,42,47,51,56,57,58,59,60],
     [20,29,38,47,56,24,33,42,51,60,39,40,41],
     [20,21,29,30,23,24,32,33,47,48,56,57,50,51,59,60,40],
     [22,30,31,32,38,39,40,41,42,48,49,50,58]
@@ -19,26 +19,69 @@ globalThis.ColourLink = (() => {
   for (const shape of shapes) {
     walls.push([...shape.join('')].flatMap((cell, index) => cell === '.' ? [index] : []));
   }
+  const names = ['Open Square', 'Spiral Court', 'Twin Walls', 'Four Corners',
+    'Compass Walls', 'Diagonal Arrow', 'Octagon', 'Cross'];
+  const layouts = walls.map((blocked, index) => ({
+    name: names[index], size, silhouette: index >= 5, blocked
+  }));
+
+  function addLayout(name, width, silhouette, isOpen) {
+    const blocked = [];
+    const middle = (width - 1) / 2;
+    for (let row = 0; row < width; row++) {
+      for (let col = 0; col < width; col++) {
+        if (!isOpen(row, col, Math.abs(row - middle), Math.abs(col - middle))) {
+          blocked.push(row * width + col);
+        }
+      }
+    }
+    layouts.push({ name, size: width, silhouette, blocked });
+  }
+
+  addLayout('Triangle', 11, true, (r, c, dy, dx) => dx <= Math.floor(r / 2));
+  addLayout('Diamond', 11, true, (r, c, dy, dx) => dx + dy <= 5);
+  addLayout('Up Arrow', 11, true, (r, c, dy, dx) => r < 5 ? dx <= r : dx <= 2);
+  addLayout('Hourglass', 11, true, (r, c, dy, dx) => dx <= Math.min(5, dy + 1));
+  addLayout('Labyrinth', 11, false, (r, c) =>
+    !((r === 2 || r === 8) && c >= 2 && c <= 8) &&
+    !((c === 2 || c === 8) && r >= 3 && r <= 7 && r !== (c === 2 ? 4 : 6)) &&
+    !(r === 5 && c >= 4 && c <= 6));
+  addLayout('Wide Arena', 13, false, () => true);
+  addLayout('Crescent', 13, true, (r, c, dy, dx) =>
+    dx * dx + dy * dy <= 40 && (c - 10) ** 2 + dy * dy > 26);
+  addLayout('Castle', 13, true, (r, c, dy, dx) =>
+    r < 3 ? [1, 2, 5, 6, 7, 10, 11].includes(c) : dx <= (r < 10 ? 5 : 6));
+  addLayout('Star', 13, true, (r, c, dy, dx) =>
+    dx + dy <= 6 || (dx <= 4 && dy <= 4) || dx === 0 || dy === 0);
+  addLayout('Grand Arrow', 15, true, (r, c, dy, dx) => r < 7 ? dx <= r : dx <= 3);
+  addLayout('Ring', 15, false, (r, c, dy, dx) =>
+    Math.max(dx, dy) >= 3 && (dx + dy <= 12 || Math.max(dx, dy) <= 6));
+  addLayout('Garden Maze', 15, false, (r, c) =>
+    !([3, 7, 11].includes(r) && !(r === 7 ? [2, 3, 7, 11, 12] : [1, 5, 9, 13]).includes(c)));
   const placementTime = 120000;
   const linkTime = 180000;
 
-  function makeMatch(preset, avatars, now = Date.now(), previousLayout = -1) {
-    const choices = walls.map((_, index) => index).filter(index => index !== previousLayout);
-    const layout = choices[Math.floor(Math.random() * choices.length)];
+  function makeMatch(preset, avatars, now = Date.now(), previous = null) {
+    const ids = layouts.map((_, index) => index);
+    const seen = previous?.seenLayouts ?? (previous ? [previous.layout] : []);
+    const remaining = ids.filter(index => !seen.includes(index));
+    const pool = remaining.length ? remaining : ids.filter(index => index !== previous?.layout);
+    const layout = pool[Math.floor(Math.random() * pool.length)];
+    const { size: width, blocked } = layouts[layout];
     const game = {
-      phase: 'place', board: Array(81).fill(null), pairs: {}, routes: {}, player: 1,
+      phase: 'place', board: Array(width * width).fill(null), pairs: {}, routes: {}, player: 1,
       pairIndex: 0, pending: null, active: null, winner: null, result: '',
-      layout, avatars: { ...avatars }, deadline: now + placementTime, linkRecord: 0
+      layout, seenLayouts: [...(remaining.length ? seen : []), layout], avatars: { ...avatars }, deadline: now + placementTime, linkRecord: 0
     };
-    walls[layout].forEach(index => { game.board[index] = '#'; });
+    blocked.forEach(index => { game.board[index] = '#'; });
     if (preset === 'xy') {
       // Choose two disjoint straight routes on open squares.
       const options = [];
-      for (let first = 0; first < 81; first++) {
-        for (const step of [1, 9]) {
+      for (let first = 0; first < game.board.length; first++) {
+        for (const step of [1, width]) {
           const route = [];
-          for (let index = first; index < 81 && game.board[index] === null &&
-               (step === 9 || Math.floor(first / 9) === Math.floor(index / 9)); index += step) {
+          for (let index = first; index < game.board.length && game.board[index] === null &&
+               (step === width || Math.floor(first / width) === Math.floor(index / width)); index += step) {
             route.push(index);
             if (route.length >= 6) options.push([...route]);
           }
@@ -58,9 +101,9 @@ globalThis.ColourLink = (() => {
     return game;
   }
 
-  function adjacent(a, b) {
-    return Math.abs(Math.floor(a / size) - Math.floor(b / size))
-      + Math.abs(a % size - b % size) === 1;
+  function adjacent(a, b, width) {
+    return Math.abs(Math.floor(a / width) - Math.floor(b / width))
+      + Math.abs(a % width - b % width) === 1;
   }
 
   function complete(game, letter) {
@@ -126,7 +169,7 @@ globalThis.ColourLink = (() => {
     if (!path) return 'Select a letter to start its route.';
     if (index === path.at(-1)) return;
     if (complete(game, letter)) return 'Select another letter, backtrack, or clear this route.';
-    if (!adjacent(path.at(-1), index)) return 'Choose a square next to the end of the route.';
+    if (!adjacent(path.at(-1), index, layouts[game.layout].size)) return 'Choose a square next to the end of the route.';
     if (Object.entries(game.routes).some(([key, route]) => key !== letter && route.includes(index))) {
       return 'That square belongs to another route.';
     }
@@ -143,14 +186,14 @@ globalThis.ColourLink = (() => {
     }
   }
 
-  function validIndex(i) {
-    return Number.isInteger(i) && i >= 0 && i < 81;
+  function validIndex(i, game) {
+    return Number.isInteger(i) && i >= 0 && i < game.board.length;
   }
 
   function act(room, player, action, now = Date.now()) {
     const game = room.match;
     if (action.type === 'restart' && game.phase === 'over' && player === 1) {
-      room.match = makeMatch(action.preset, game.avatars, now, game.layout);
+      room.match = makeMatch(action.preset, game.avatars, now, game);
       return;
     }
     if (game.phase === 'over') return 'The match has ended.';
@@ -159,7 +202,7 @@ globalThis.ColourLink = (() => {
       return finish(game, 3 - game.player, 'Player ' + game.player + ' ran out of time.');
     }
     if (game.player !== player) return 'Wait for your turn.';
-    if (action.type === 'cell' && validIndex(action.index)) {
+    if (action.type === 'cell' && validIndex(action.index, game)) {
       return game.phase === 'place'
         ? place(game, action.index, action.letter, now)
         : trace(game, action.index, now);
@@ -174,8 +217,8 @@ globalThis.ColourLink = (() => {
         return;
       }
     } else {
-      if (action.type === 'stroke' && Array.isArray(action.cells) && action.cells.length <= 160 &&
-          action.cells.length > 0 && action.cells.every(validIndex)) {
+      if (action.type === 'stroke' && Array.isArray(action.cells) && action.cells.length <= game.board.length * 2 &&
+          action.cells.length > 0 && action.cells.every(index => validIndex(index, game))) {
         const draft = structuredClone(game);
         for (const [i, index] of action.cells.entries()) {
           if (draft.phase === 'over') return 'The route is already complete.';
@@ -194,5 +237,5 @@ globalThis.ColourLink = (() => {
     return 'That action is unavailable.';
   }
 
-  return { size, letters, animals, adjacent, complete, linkLetters, canChallenge, makeMatch, act, placementTime };
+  return { size, layouts, letters, animals, adjacent, complete, linkLetters, canChallenge, makeMatch, act, placementTime };
 })();

@@ -27,10 +27,10 @@
   input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #4a5b75; min-width: 0; }
   .room { overflow-wrap: anywhere; }
   .panel { background: #1a2231; border: 1px solid #303b50; border-radius: 17px; padding: 18px; }
-  .board { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); position: relative; border: 1px solid #3c4960; border-radius: 12px; overflow: hidden; background: #202b3d; }
+  .board { display: grid; grid-template-columns: repeat(var(--board-size, 9), minmax(0, 1fr)); position: relative; border: 1px solid #3c4960; border-radius: 12px; overflow: hidden; background: #202b3d; }
   .cell { position: relative; padding: 0; aspect-ratio: 1; background: transparent; border: 0; border-right: 1px solid #39465d; border-bottom: 1px solid #39465d; border-radius: 0; display: grid; place-items: center; touch-action: manipulation; }
-  .cell:nth-child(9n) { border-right: 0; }
-  .cell:nth-last-of-type(-n+9) { border-bottom: 0; }
+  .cell.last-column { border-right: 0; }
+  .cell.last-row { border-bottom: 0; }
   .cell:hover { background: #34445d; }
   .cell:focus-visible { z-index: 2; outline: 2px solid #fff; outline-offset: -3px; }
   .cell.active { background: #34445d; }
@@ -79,6 +79,9 @@
   #messages li { margin: .35rem 0; }
   #chatForm { display: flex; gap: 8px; }
   #chatInput { flex: 1; }
+  #boardName { margin: 0; text-align: center; font-weight: 750; }
+  .board { container-type: inline-size; }
+  .board .token { font-size: min(1.5rem, calc(67cqw / var(--board-size, 9))); }
 </style>
 </head>
 <body>
@@ -89,6 +92,7 @@
   </header>
   <div class="layout">
     <div class="board-toolbar">
+      <p id="boardName" hidden></p>
       <p id="clock" role="timer" aria-label="Time remaining" hidden></p>
       <div id="letters" aria-label="Choose a letter" role="group" hidden></div>
     </div>
@@ -152,18 +156,18 @@
   <h2>Paused</h2>
   <form method="dialog" class="controls"><button class="action primary">Resume</button></form>
 </dialog>
-<script src="./game-engine.js"></script>
+<script src="./game-engine.js?v=boards1"></script>
 <script>
   'use strict';
-  const { size, letters, animals, adjacent, makeMatch, act } = ColourLink;
+  const { size: defaultSize, layouts, letters, animals, adjacent, makeMatch, act } = ColourLink;
   const alphabet = letters;
   const palette = ['#ff8b89', '#ffc569', '#fde56f', '#a8e379', '#86e4c7', '#76ccff', '#bfa5ff', '#f4a8d1'];
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'mode', 'modePicker',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName'].map(id => [id, document.getElementById(id)])
   );
-  let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', board: Array(81).fill(null), deadline: null };
+  let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
   let pickedLetter = '';
   let pausedAt = null;
   let stroke = null;
@@ -190,21 +194,34 @@
   let unsubscribe = null;
   let unsubscribeChat = null;
   let backendPromise;
-  const cells = state.board.map((_, index) => {
-    const cell = document.createElement('button');
-    cell.type = 'button';
-    cell.className = 'cell';
-    cell.tabIndex = index === 0 ? 0 : -1;
-    cell.addEventListener('focus', () => {
-      cells.forEach((other, position) => { other.tabIndex = position === index ? 0 : -1; });
+  let cells = [];
+  let size = defaultSize;
+
+  function rebuildBoard(width) {
+    if (cells.length === width ** 2) return;
+    size = width;
+    for (const cell of cells) cell.remove();
+    ui.board.style.setProperty('--board-size', width);
+    ui.board.setAttribute('aria-label', width + ' by ' + width + ' grid');
+    ui.lines.setAttribute('viewBox', '0 0 ' + width + ' ' + width);
+    cells = Array.from({ length: width ** 2 }, (_, index) => {
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'cell';
+      cell.tabIndex = index === 0 ? 0 : -1;
+      cell.addEventListener('focus', () => {
+        cells.forEach((other, position) => { other.tabIndex = position === index ? 0 : -1; });
+      });
+      cell.dataset.index = index;
+      cell.classList.toggle('last-column', index % width === width - 1);
+      cell.classList.toggle('last-row', index >= width * (width - 1));
+      cell.addEventListener('click', event => {
+        if (!suppressClick || event.detail === 0) perform('cell', { index, letter: pickedLetter });
+      });
+      ui.board.insertBefore(cell, ui.lines);
+      return cell;
     });
-    cell.dataset.index = index;
-    cell.addEventListener('click', event => {
-      if (!suppressClick || event.detail === 0) perform('cell', { index, letter: pickedLetter });
-    });
-    ui.board.insertBefore(cell, ui.lines);
-    return cell;
-  });
+  }
 
   function color(letter) {
     if (letter === 'X') return '#202635';
@@ -213,10 +230,10 @@
   }
 
   function start() {
-    state = makeMatch(ui.preset.value, { p1: ui.avatar1.value, p2: ui.avatar2.value }, Date.now(), state.layout);
+    state = makeMatch(ui.preset.value, { p1: ui.avatar1.value, p2: ui.avatar2.value }, Date.now(), state);
     pickedLetter = '';
     update();
-    cells[0].focus();
+    cells.find(cell => !cell.disabled)?.focus();
   }
 
   function perform(type, extra = {}) {
@@ -250,6 +267,10 @@
     const solving = state.phase === 'solve';
     const over = state.phase === 'over';
     const setup = state.phase === 'setup';
+    const layout = layouts[state.layout];
+    rebuildBoard(layout.size);
+    ui.boardName.hidden = setup;
+    ui.boardName.textContent = layout.name + ' · ' + size + ' × ' + size;
     const onlineSetup = setup && ui.mode.value === 'online';
     const canMove = !online || (online.ready && online.player === state.player);
     ui.modePicker.hidden = !setup;
@@ -318,7 +339,7 @@
       const letter = state.board[index];
       const routeLetter = Object.entries(state.routes).find(([, path]) => path.includes(index))?.[0];
       cell.classList.toggle('wall', letter === '#');
-      cell.classList.toggle('outside', letter === '#' && state.layout >= 5);
+      cell.classList.toggle('outside', letter === '#' && layout.silhouette);
       cell.disabled = letter === '#' || !canMove || (!placing && !solving);
       cell.classList.toggle('active', !!state.active && (letter === state.active || routeLetter === state.active));
       cell.setAttribute('aria-label', 'Row ' + (Math.floor(index / size) + 1) + ', column ' + (index % size + 1)
@@ -334,6 +355,10 @@
         cell.append(token);
       }
     });
+    if (!cells.some(cell => !cell.disabled && cell.tabIndex === 0)) {
+      const first = cells.find(cell => !cell.disabled);
+      if (first) cells.forEach(cell => { cell.tabIndex = cell === first ? 0 : -1; });
+    }
     drawRoutes();
   }
 
@@ -346,7 +371,7 @@
     event.preventDefault();
     const next = index + offset;
     let target = next;
-    while (cells[target] && adjacent(target - offset, target)) {
+    while (cells[target] && adjacent(target - offset, target, size)) {
       if (!cells[target].disabled) { cells[target].focus(); break; }
       target += offset;
     }
@@ -452,7 +477,7 @@
     online = null;
     try { sessionStorage.removeItem('colourLinkFirebaseRoomV3'); } catch {}
     state = { ...makeMatch('empty', { p1: ui.avatar1.value, p2: ui.avatar2.value }),
-      phase: 'setup', board: Array(81).fill(null), deadline: null };
+      phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
     pickedLetter = '';
     update(message);
   }
@@ -573,7 +598,7 @@
     const step = Math.floor(index / size) === Math.floor(last / size) ? Math.sign(index - last)
       : index % size === last % size ? Math.sign(index - last) * size : 0;
     if (!step) return;
-    for (let next = last + step; stroke.cells.length < 160; next += step) {
+    for (let next = last + step; stroke.cells.length < state.board.length * 2; next += step) {
       const draft = { match: structuredClone(state) };
       const path = [...stroke.cells, next];
       if (act(draft, state.player, { type: 'stroke', cells: path })) break;
