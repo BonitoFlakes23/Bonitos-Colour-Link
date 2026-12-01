@@ -6,6 +6,8 @@
 <title>Colour Link</title>
 <style>
   :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101520; color: #f2f5fc; }
+  :root { --colour-link-gradient: linear-gradient(105deg, #f3edff, #efb4ce 20%, #cbb8ff 38%,
+        #a9d8ff 56%, #97e4c9 74%, #f6d4ad 90%, #f3edff); }
   * { box-sizing: border-box; }
   body { margin: 0; isolation: isolate; }
 
@@ -46,8 +48,7 @@
   @supports (background-clip: text) {
     h1 {
       width: fit-content;
-      background-image: linear-gradient(105deg, #f3edff, #efb4ce 20%, #cbb8ff 38%,
-        #a9d8ff 56%, #97e4c9 74%, #f6d4ad 90%, #f3edff);
+      background-image: var(--colour-link-gradient);
       background-size: 180% 100%;
       background-clip: text;
       color: transparent;
@@ -204,12 +205,37 @@
   #clock.elapsed { font-size: clamp(1.05rem, 3vw, 1.65rem); }
   .mode-tabs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
   .mode-tabs button { flex: 0 1 150px; }
-  .mode-tabs [aria-selected="true"] { background: #8fe6ca; color: #10251e; border-color: #8fe6ca; font-weight: 750; }
+  .mode-tabs [aria-selected="true"] { color: #10251e; font-weight: 750; }
   #archive { flex-basis: 100%; }
   #archive h3 { margin: 0 0 8px; }
   #archiveList { display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 7px;
     list-style: none; padding: 0; margin: 0 0 8px; }
   #archiveList button { width: 100%; text-align: left; }
+  .solo-profile img, .seat .avatar {
+    border: 2px solid transparent;
+    background: var(--colour-link-gradient) border-box;
+    background-size: 180% 100%;
+    animation: title-colors 16s ease-in-out infinite alternate;
+  }
+
+  .mode-tabs button {
+    --tab-fill: #263248;
+    border: 1px solid transparent;
+    background: linear-gradient(var(--tab-fill), var(--tab-fill)) padding-box,
+      var(--colour-link-gradient) border-box;
+    background-size: 100% 100%, 180% 100%;
+    animation: title-colors 16s ease-in-out infinite alternate;
+  }
+
+  .mode-tabs button:hover { --tab-fill: #34445d; }
+  .mode-tabs button[aria-selected="true"] { --tab-fill: #8fe6ca; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .solo-profile img, .seat .avatar, .mode-tabs button {
+      animation: none;
+      background-position: 45% 50%;
+    }
+  }
 </style>
 </head>
 <body>
