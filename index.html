@@ -21,9 +21,12 @@
   .seat strong, .seat small { display: block; }
   .seat small { min-height: 2.5em; margin-top: 3px; }
   .seat.current { border-color: var(--seat); color: #fff; box-shadow: 0 0 20px color-mix(in srgb, var(--seat) 43%, transparent); }
-  .seat:first-child { --seat: #8fe6ca; }
-  .seat:last-child { --seat: #e6a5ff; }
-  .match-panel { grid-column: 1 / -1; justify-self: center; width: min(100%, 540px); }
+  #seat1 { --seat: #8fe6ca; }
+  #seat2 { --seat: #e6a5ff; }
+  .arena > .match-panel { grid-area: 3 / 2; min-width: 0; }
+  .arena > .board-panel { grid-area: 2 / 2; min-width: 0; }
+  .arena > #seat1 { grid-area: 2 / 1; }
+  .arena > #seat2 { grid-area: 2 / 3; }
   input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #4a5b75; min-width: 0; }
   .room { overflow-wrap: anywhere; }
   .panel { background: #1a2231; border: 1px solid #303b50; border-radius: 17px; padding: 18px; }
@@ -67,7 +70,9 @@
   #letters button { width: 35px; height: 35px; border-radius: 50%; border: 2px solid transparent; font-weight: 800; color: #151c29; }
   #letters button[aria-pressed=true] { border-color: #fff; outline: 1px solid #fff; }
   #letters button:disabled { opacity: .43; cursor: default; }
-  .board-toolbar { grid-column: 1 / -1; width: min(100%, 540px); justify-self: center; }
+  .board-toolbar { grid-area: 1 / 2; min-width: 0; }
+  .board-toolbar:has(> :not([hidden])) { display: block; }
+  .board-toolbar:not(:has(> :not([hidden]))) { display: none; }
   #clock { margin: 0; text-align: center; }
   #letters { justify-content: center; margin: 5px 0 0; }
   #letters button { width: clamp(24px, 5vw, 32px); height: clamp(24px, 5vw, 32px); padding: 0; }
@@ -119,13 +124,6 @@
     <p>Place matching letters. Challenge your opponent to connect them all.</p>
   </header>
   <div class="layout">
-    <div class="board-toolbar">
-      <p id="boardName" hidden></p>
-      <p id="roundLabel" hidden></p>
-      <div id="linkChecklist" aria-label="Link checklist" hidden></div>
-      <p id="clock" role="timer" aria-label="Time remaining" hidden></p>
-      <div id="letters" aria-label="Choose a letter" role="group" hidden></div>
-    </div>
     <div class="room-bar panel" id="roomInfo" hidden>
       <label for="roomCode">Room code to share</label>
       <input id="roomCode" readonly size="10" spellcheck="false">
@@ -134,15 +132,74 @@
       <small id="copyStatus" role="status"></small>
     </div>
     <div class="play-area" id="playArea">
-    <div class="arena">
-      <div class="seat" id="seat1"><span class="avatar" aria-hidden="true"></span><strong>Player 1</strong><small class="series-score" id="score1" hidden></small><small id="seatStatus1"></small><label class="portrait-picker" id="avatarPicker1">Portrait<select id="avatar1" aria-label="Player 1 portrait"></select></label></div>
-    <section class="panel board-panel" aria-label="Game board">
-      <div class="board" id="board" role="group" aria-label="9 by 9 grid">
-        <svg id="lines" viewBox="0 0 9 9" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div class="arena">
+        <div class="board-toolbar">
+          <p id="boardName" hidden></p>
+          <p id="roundLabel" hidden></p>
+          <div id="linkChecklist" aria-label="Link checklist" hidden></div>
+          <p id="clock" role="timer" aria-label="Time remaining" hidden></p>
+          <div id="letters" aria-label="Choose a letter" role="group" hidden></div>
+        </div>
+          <div class="seat" id="seat1"><span class="avatar" aria-hidden="true"></span><strong>Player 1</strong><small class="series-score" id="score1" hidden></small><small id="seatStatus1"></small><label class="portrait-picker" id="avatarPicker1">Portrait<select id="avatar1" aria-label="Player 1 portrait"></select></label></div>
+        <section class="panel board-panel" aria-label="Game board">
+          <div class="board" id="board" role="group" aria-label="9 by 9 grid">
+            <svg id="lines" viewBox="0 0 9 9" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+        </section>
+          <div class="seat" id="seat2"><span class="avatar" aria-hidden="true"></span><strong>Player 2</strong><small class="series-score" id="score2" hidden></small><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
+        <aside class="panel match-panel">
+          <h2 id="heading">Set up a match</h2>
+          <p class="status" id="status" role="status">Two players share this device. Choose a board and press Play.</p>
+          <label class="field" id="boardPicker">Starting board
+            <select id="preset">
+              <option value="empty">Random board without letters</option>
+              <option value="xy">Random board with X and Y</option>
+            </select>
+          </label>
+          <label class="field" id="seriesPicker">Series length
+            <select id="seriesLength">
+              <option value="5" selected>Best of 5</option>
+              <option value="3">Best of 3</option>
+            </select>
+          </label>
+          <section id="layoutPicker">
+            <label class="field">Board size
+              <select id="sizeFilter"><option value="">All sizes</option></select>
+            </label>
+            <label class="field">Board layout
+              <select id="layoutChoice"></select>
+            </label>
+            <div id="layoutPreview" role="img" aria-label="Board preview" hidden></div>
+          </section>
+          <label class="field" id="modePicker">Play mode
+            <select id="mode"><option value="local">Same device</option><option value="online">Online room</option></select>
+          </label>
+          <label class="field" id="joinPicker" hidden>Join a friend's room
+            <input id="roomInput" maxlength="10" autocomplete="off" placeholder="Room code">
+          </label>
+          <div class="controls">
+            <button class="action primary" id="play">Play</button>
+            <button class="action" id="joinRoom" hidden>Join room</button>
+            <button class="action" id="backToSetup" hidden>Back to setup</button>
+            <button class="action" id="leaveRoom" hidden>Leave room</button>
+            <button class="action" id="challenge" hidden>Challenge opponent</button>
+            <button class="action" id="pass" hidden>Pass and place letters</button>
+            <button class="action" id="undo" hidden>Undo placement</button>
+            <button class="action" id="clear" hidden>Clear selected route</button>
+            <button class="action" id="giveUp" hidden>Concede challenge</button>
+            <button class="action" id="pause" hidden>Pause</button>
+          </div>
+          <p class="feedback" id="feedback" role="status"></p>
+          <details>
+            <summary>How to play</summary>
+            <p>Place any two letters within two minutes. You can place different letters or complete a matching pair. Each letter can appear at most twice. Dark squares are walls. When matching pairs exist, choose Challenge or Pass before your next placement turn.</p>
+            <p>The challenged player connects every matching pair. Single letters stay on the board as obstacles. Drag from a letter across adjacent squares, or click squares one at a time. You have three minutes to complete the next link. Move horizontally or vertically. Each route must use at least six squares, including the two letters. Routes cannot share squares or pass through other letters.</p>
+            <p>Select any square already on your current route to backtrack. Select a finished pair to edit it or clear its route. Empty squares may remain unused.</p>
+            <p>Connect all pairs to win the round. If the solver runs out of time or concedes, the challenger wins the round. Best of 3 ends at two wins or three rounds. Best of 5 ends at three wins or five rounds. If fewer than two squares remain, the next player automatically challenges the last player to place a pair.</p>
+            <p>Use clicks or taps, or use the arrow keys to move around the board and Enter or Space to select a square.</p>
+          </details>
+        </aside>
       </div>
-    </section>
-      <div class="seat" id="seat2"><span class="avatar" aria-hidden="true"></span><strong>Player 2</strong><small class="series-score" id="score2" hidden></small><small id="seatStatus2"></small><label class="portrait-picker" id="avatarPicker2">Portrait<select id="avatar2" aria-label="Player 2 portrait"></select></label></div>
-    </div>
       <section id="chat" class="panel chat" hidden>
         <h2>Room chat</h2>
         <ul id="messages" role="log" aria-label="Chat messages"></ul>
@@ -154,58 +211,6 @@
       </section>
       <button class="action primary" id="chatToggle" type="button" aria-controls="chat" aria-expanded="false" hidden>Chat</button>
     </div>
-    <aside class="panel match-panel">
-      <h2 id="heading">Set up a match</h2>
-      <p class="status" id="status" role="status">Two players share this device. Choose a board and press Play.</p>
-      <label class="field" id="boardPicker">Starting board
-        <select id="preset">
-          <option value="empty">Random board without letters</option>
-          <option value="xy">Random board with X and Y</option>
-        </select>
-      </label>
-      <label class="field" id="seriesPicker">Series length
-        <select id="seriesLength">
-          <option value="5" selected>Best of 5</option>
-          <option value="3">Best of 3</option>
-        </select>
-      </label>
-      <section id="layoutPicker">
-        <label class="field">Board size
-          <select id="sizeFilter"><option value="">All sizes</option></select>
-        </label>
-        <label class="field">Board layout
-          <select id="layoutChoice"></select>
-        </label>
-        <div id="layoutPreview" role="img" aria-label="Board preview" hidden></div>
-      </section>
-      <label class="field" id="modePicker">Play mode
-        <select id="mode"><option value="local">Same device</option><option value="online">Online room</option></select>
-      </label>
-      <label class="field" id="joinPicker" hidden>Join a friend's room
-        <input id="roomInput" maxlength="10" autocomplete="off" placeholder="Room code">
-      </label>
-      <div class="controls">
-        <button class="action primary" id="play">Play</button>
-        <button class="action" id="joinRoom" hidden>Join room</button>
-        <button class="action" id="backToSetup" hidden>Back to setup</button>
-        <button class="action" id="leaveRoom" hidden>Leave room</button>
-        <button class="action" id="challenge" hidden>Challenge opponent</button>
-        <button class="action" id="pass" hidden>Pass and place letters</button>
-        <button class="action" id="undo" hidden>Undo placement</button>
-        <button class="action" id="clear" hidden>Clear selected route</button>
-        <button class="action" id="giveUp" hidden>Concede challenge</button>
-        <button class="action" id="pause" hidden>Pause</button>
-      </div>
-      <p class="feedback" id="feedback" role="status"></p>
-      <details>
-        <summary>How to play</summary>
-        <p>Place any two letters within two minutes. You can place different letters or complete a matching pair. Each letter can appear at most twice. Dark squares are walls. When matching pairs exist, choose Challenge or Pass before your next placement turn.</p>
-        <p>The challenged player connects every matching pair. Single letters stay on the board as obstacles. Drag from a letter across adjacent squares, or click squares one at a time. You have three minutes to complete the next link. Move horizontally or vertically. Each route must use at least six squares, including the two letters. Routes cannot share squares or pass through other letters.</p>
-        <p>Select any square already on your current route to backtrack. Select a finished pair to edit it or clear its route. Empty squares may remain unused.</p>
-        <p>Connect all pairs to win the round. If the solver runs out of time or concedes, the challenger wins the round. Best of 3 ends at two wins or three rounds. Best of 5 ends at three wins or five rounds. If fewer than two squares remain, the next player automatically challenges the last player to place a pair.</p>
-        <p>Use clicks or taps, or use the arrow keys to move around the board and Enter or Space to select a square.</p>
-      </details>
-    </aside>
   </div>
 </main>
 <dialog class="panel" id="pauseDialog">
@@ -379,7 +384,7 @@
     ui.joinPicker.hidden = ui.joinRoom.hidden = !onlineSetup;
     ui.backToSetup.hidden = setup || Boolean(online);
     ui.leaveRoom.hidden = !online;
-    ui.roomInfo.hidden = !online;
+    ui.roomInfo.hidden = !online || online.ready;
     if (ui.roomCode.value !== (online?.code ?? '')) {
       ui.roomCode.value = online?.code ?? '';
       ui.copyStatus.textContent = '';
@@ -690,7 +695,7 @@
 
   ui.copyCode.addEventListener('click', async () => {
     const code = online?.code;
-    if (!code) return;
+    if (!code || online.ready) return;
     try {
       await navigator.clipboard.writeText(code);
       if (online?.code === code) ui.copyStatus.textContent = 'Copied!';
