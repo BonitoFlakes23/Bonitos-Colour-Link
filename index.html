@@ -678,6 +678,42 @@
     });
   }
 
+  const multiplayerCues = {
+    turn: [523, 659],
+    challenge: [330, 440, 554],
+    win: [523, 659, 784, 1047],
+    lose: [440, 349, 262]
+  };
+
+  function playCue(cue) {
+    const context = effectsContext;
+    if (context?.state !== 'running') return;
+    multiplayerCues[cue].forEach((frequency, index) => {
+      const time = context.currentTime + index * .095;
+      const tone = context.createOscillator();
+      const envelope = context.createGain();
+      tone.type = 'sine';
+      tone.frequency.value = frequency;
+      envelope.gain.setValueAtTime(.0001, time);
+      envelope.gain.exponentialRampToValueAtTime(.055, time + .012);
+      envelope.gain.exponentialRampToValueAtTime(.0001, time + .14);
+      tone.connect(envelope).connect(context.destination);
+      tone.start(time);
+      tone.stop(time + .15);
+    });
+  }
+
+  function multiplayerCue(before, after, player) {
+    if (before.phase !== 'place' && before.phase !== 'solve') return null;
+    if (after.phase === 'over') {
+      return after.winner ? (after.winner === player ? 'win' : 'lose') : null;
+    }
+    if (before.phase === 'place' && after.phase === 'solve') return 'challenge';
+    if (before.phase === 'place' && after.phase === 'place' &&
+        after.pairIndex > before.pairIndex) return 'turn';
+    return null;
+  }
+
   function applySnapshot(data) {
     if (data.revision <= online.revision) return;
     const hadSnapshot = online.revision >= 0;
@@ -686,6 +722,10 @@
     if (hadSnapshot && isNewPlacement(state, data.match)) playPlacement();
     if (hadSnapshot && online.player !== state.player && hasNewRouteSegment(state, data.match)) {
       playMarker();
+    }
+    if (hadSnapshot) {
+      const cue = multiplayerCue(state, data.match, online.player);
+      if (cue) playCue(cue);
     }
     state = data.match;
     update();
