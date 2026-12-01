@@ -210,7 +210,9 @@
   #archive h3 { margin: 0 0 8px; }
   #archiveList { display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 7px;
     list-style: none; padding: 0; margin: 0 0 8px; }
-  #archiveList button { width: 100%; text-align: left; }
+  #archiveList button { width: 100%; height: 100%; text-align: left; }
+  .archive-score { display: block; margin-top: 4px; color: #b7c3d9; font-size: .8rem; }
+  #dailyCreator { color: #cbb8ff; }
   .solo-profile img, .seat .avatar {
     border: 2px solid transparent;
     background: var(--colour-link-gradient) border-box;
@@ -334,7 +336,9 @@
             <button class="action" id="archiveMore" type="button" hidden>Show older puzzles</button>
           </section>
           <p id="dailyStats" class="daily-score" hidden></p>
+          <p id="dailyFirst" class="daily-score" hidden></p>
           <p id="dailyBest" class="daily-score" hidden></p>
+          <p id="dailyCreator" class="daily-score" role="status" hidden></p>
           <p class="feedback" id="feedback" role="status"></p>
           <details>
             <summary>How to play</summary>
@@ -388,7 +392,7 @@
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'modeTabs', 'archive', 'archiveToggle', 'archiveList', 'archiveMore',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'dailyStats', 'dailyBest', 'boardPanel', 'boardToolbar', 'arena', 'gameHeader', 'soloProfile', 'soloPortrait', 'soloAvatar', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'dailyStats', 'dailyFirst', 'dailyBest', 'dailyCreator', 'boardPanel', 'boardToolbar', 'arena', 'gameHeader', 'soloProfile', 'soloPortrait', 'soloAvatar', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
   for (const label of new Set(layouts.map(dimensions))) {
@@ -538,6 +542,15 @@
       button.type = 'button';
       button.className = 'action';
       button.textContent = '#' + number + ' · ' + archiveDateFormat.format(timestamp) + (index === 0 ? ' (Today)' : '');
+      const first = readDailyScore('First', date);
+      const best = readDailyScore('', date);
+      if (first || best) {
+        const score = document.createElement('span');
+        score.className = 'archive-score';
+        score.textContent = first ? 'First score · ' + formatDailyScore(first)
+          : 'Personal best · ' + formatDailyScore(best);
+        button.append(score);
+      }
       button.addEventListener('click', () => start(date));
       item.append(button);
       return item;
@@ -563,6 +576,8 @@
     if (mode === 'daily') {
       state = ColourLink.makeDaily(date, avatars);
       dailyStartedAt = performance.now();
+      const saved = readDailyScore('', date) ?? readDailyScore('First', date);
+      if (saved) findCreatorBest(state, saved.squares);
     } else {
       state = makeMatch(mode === 'practice' ? 'xy' : ui.preset.value, avatars, Date.now(), state, selectedLayout(), { p1: 0, p2: 0, round: 1, length: Number(ui.seriesLength.value) }, ui.sizeFilter.value, ui.timerPreset.value);
       if (mode === 'practice') {
@@ -666,32 +681,66 @@
       after.pending.length > before.pending.length;
   }
 
-  let dailyBest;
-  let dailyBestDate;
+  const dailyScores = new Map();
+  let optimumJob = null;
+  let optimumErrorDate = null;
 
-  function bestForDate(date) {
-    if (dailyBestDate !== date) {
-      dailyBestDate = date;
-      dailyBest = null;
-      try {
-        const saved = JSON.parse(localStorage.getItem('colourLinkDaily:' + date));
-        if (saved && ['moves', 'undos', 'squares'].every(key => Number.isInteger(saved[key]) && saved[key] >= 0)) {
-          dailyBest = saved;
-        }
-      } catch {}
-    }
-    return dailyBest;
+  function readDailyScore(kind, date) {
+    const key = 'colourLinkDaily' + kind + ':' + date;
+    try {
+      const score = JSON.parse(localStorage.getItem(key));
+      if (score && ['moves', 'undos', 'squares'].every(field =>
+          Number.isInteger(score[field]) && score[field] >= 0)) return score;
+    } catch {}
+    return dailyScores.get(key) ?? null;
+  }
+
+  function saveDailyScore(kind, date, score) {
+    const key = 'colourLinkDaily' + kind + ':' + date;
+    dailyScores.set(key, score);
+    try { localStorage.setItem(key, JSON.stringify(score)); } catch {}
   }
 
   function recordDailyScore(game) {
+    const date = game.daily.date;
     const score = { ...ColourLink.dailyScore(game), elapsedMs: dailyFinishedMs };
-    const previous = bestForDate(game.daily.date);
-    if (previous) {
-      const order = ColourLink.compareDailyScores(score, previous);
-      if (order > 0 || (order === 0 && Number.isFinite(previous.elapsedMs))) return;
+    if (!readDailyScore('First', date)) saveDailyScore('First', date, score);
+    const previous = readDailyScore('', date);
+    const order = previous ? ColourLink.compareDailyScores(score, previous) : -1;
+    if (order < 0 || (order === 0 && !Number.isFinite(previous.elapsedMs))) {
+      saveDailyScore('', date, score);
     }
-    dailyBest = score;
-    try { localStorage.setItem('colourLinkDaily:' + game.daily.date, JSON.stringify(score)); } catch {}
+    findCreatorBest(game, score.squares);
+  }
+
+  function findCreatorBest(game, upperBound) {
+    const date = game.daily.date;
+    if (readDailyScore('Creator', date) || optimumJob?.date === date) return;
+    if (optimumJob) optimumJob.worker.terminate();
+    optimumJob = null;
+    optimumErrorDate = null;
+    try {
+      const worker = new Worker('./daily-optimum.js?v=1');
+      const job = { date, worker };
+      optimumJob = job;
+
+      const finish = score => {
+        worker.terminate();
+        if (optimumJob !== job) return;
+        optimumJob = null;
+        if (score) saveDailyScore('Creator', date, score);
+        else optimumErrorDate = date;
+        if (state.daily?.date === date) update();
+      };
+      worker.onmessage = ({ data }) => finish(data);
+      worker.onerror = () => finish(null);
+      worker.postMessage({ board: game.board, width: layouts[game.layout].size,
+        pairs: Object.values(game.pairs), upperBound });
+    } catch {
+      optimumJob?.worker.terminate();
+      optimumJob = null;
+      optimumErrorDate = date;
+    }
   }
 
   function formatDailyScore(score) {
@@ -752,12 +801,24 @@
     const dailySetup = setup && mode === 'daily';
     const practiceSetup = setup && mode === 'practice';
     ui.dailyStats.hidden = !daily;
+    ui.dailyFirst.hidden = ui.dailyCreator.hidden = true;
     ui.dailyBest.hidden = !daily && !dailySetup;
     if (daily) ui.dailyStats.textContent = formatDailyScore(ColourLink.dailyScore(state));
     if (daily || dailySetup) {
-      const best = bestForDate(daily?.date ?? ColourLink.dailyDate());
+      const date = daily?.date ?? ColourLink.dailyDate();
+      const first = readDailyScore('First', date);
+      const best = readDailyScore('', date);
+      ui.dailyFirst.hidden = !first;
+      if (first) ui.dailyFirst.textContent = 'First score · ' + formatDailyScore(first);
       ui.dailyBest.textContent = best ? 'Personal best · ' + formatDailyScore(best)
         : 'Score order: fewest undos, then moves, then route squares.';
+      if (daily && (first || best)) {
+        const creator = readDailyScore('Creator', date);
+        ui.dailyCreator.hidden = false;
+        ui.dailyCreator.textContent = creator ? 'Creator’s Best · ' + formatDailyScore(creator)
+          : optimumErrorDate === date ? 'Creator’s Best is unavailable in this tab.'
+          : 'Creator’s Best · Finding the shortest possible solution…';
+      }
     }
     const waitingForOpponent = Boolean(online && !online.ready);
     const showBoard = !setup && !waitingForOpponent;
