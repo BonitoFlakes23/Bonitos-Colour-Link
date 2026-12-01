@@ -114,6 +114,7 @@
     .chat { display: none; position: fixed; right: 12px; bottom: 65px; width: min(340px, calc(100vw - 24px)); z-index: 4; box-shadow: 0 6px 24px #0009; }
     .chat.open { display: block; }
   }
+  .audio-controls { display: flex; flex-wrap: wrap; gap: 8px 26px; }
   .music-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .music-control input { width: min(150px, 42vw); min-width: 0; padding: 0; accent-color: #8fe6ca; }
   .arena > .match-panel { grid-area: 1 / 1 / 2 / -1; min-width: 0; display: flex;
@@ -143,10 +144,16 @@
   <header>
     <h1>Colour <span>Link</span></h1>
     <p>Place matching letters. Challenge your opponent to connect them all.</p>
-    <label class="music-control" for="musicVolume">Music volume
-      <input id="musicVolume" type="range" min="0" max="100" step="1" value="35">
-      <output id="musicLevel" for="musicVolume">35%</output>
-    </label>
+    <div class="audio-controls">
+      <label class="music-control" for="musicVolume">Music volume
+        <input id="musicVolume" type="range" min="0" max="100" step="1" value="35">
+        <output id="musicLevel" for="musicVolume">35%</output>
+      </label>
+      <label class="music-control" for="effectsVolume">Sound effects volume
+        <input id="effectsVolume" type="range" min="0" max="100" step="1" value="100">
+        <output id="effectsLevel" for="effectsVolume">100%</output>
+      </label>
+    </div>
     <audio id="backgroundMusic" preload="metadata" loop src="./background.mp3"></audio>
   </header>
   <div class="layout">
@@ -400,6 +407,26 @@
   }
 
   let effectsContext;
+  let effectsGain;
+  const effectsSlider = document.getElementById('effectsVolume');
+  const effectsLevel = document.getElementById('effectsLevel');
+  const effectsVolumeKey = 'colourLinkEffectsVolume';
+
+  try {
+    const saved = localStorage.getItem(effectsVolumeKey);
+    if (saved !== null && Number.isFinite(Number(saved))) effectsSlider.value = Number(saved);
+  } catch {}
+
+  function applyEffectsVolume() {
+    effectsLevel.value = effectsSlider.value + '%';
+    if (effectsGain) effectsGain.gain.value = Number(effectsSlider.value) / 100;
+  }
+
+  effectsSlider.addEventListener('input', () => {
+    applyEffectsVolume();
+    try { localStorage.setItem(effectsVolumeKey, effectsSlider.value); } catch {}
+  });
+  applyEffectsVolume();
   let markerNoise;
   let lastMarker = -Infinity;
 
@@ -408,6 +435,12 @@
     if (!AudioContext) return;
     try {
       effectsContext ??= new AudioContext();
+      if (!effectsGain) {
+        const gain = effectsContext.createGain();
+        gain.connect(effectsContext.destination);
+        effectsGain = gain;
+        applyEffectsVolume();
+      }
       if (effectsContext.state === 'suspended') effectsContext.resume().catch(() => {});
     } catch { /* Audio is optional. */ }
   }
@@ -417,7 +450,7 @@
 
   function playPlacement() {
     const context = effectsContext;
-    if (context?.state !== 'running') return;
+    if (context?.state !== 'running' || !effectsGain || effectsGain.gain.value === 0) return;
     const time = context.currentTime;
     const tap = context.createOscillator();
     const envelope = context.createGain();
@@ -427,14 +460,14 @@
     envelope.gain.setValueAtTime(.0001, time);
     envelope.gain.exponentialRampToValueAtTime(.075, time + .006);
     envelope.gain.exponentialRampToValueAtTime(.0001, time + .075);
-    tap.connect(envelope).connect(context.destination);
+    tap.connect(envelope).connect(effectsGain);
     tap.start(time);
     tap.stop(time + .08);
   }
 
   function playMarker() {
     const context = effectsContext;
-    if (context?.state !== 'running') return;
+    if (context?.state !== 'running' || !effectsGain || effectsGain.gain.value === 0) return;
     const time = context.currentTime;
     if (time - lastMarker < .065) return;
     lastMarker = time;
@@ -453,7 +486,7 @@
     envelope.gain.setValueAtTime(.0001, time);
     envelope.gain.exponentialRampToValueAtTime(.035, time + .012);
     envelope.gain.exponentialRampToValueAtTime(.0001, time + .08);
-    scratch.connect(filter).connect(envelope).connect(context.destination);
+    scratch.connect(filter).connect(envelope).connect(effectsGain);
     scratch.start(time);
   }
 
@@ -692,7 +725,7 @@
 
   function playCue(cue) {
     const context = effectsContext;
-    if (context?.state !== 'running') return;
+    if (context?.state !== 'running' || !effectsGain || effectsGain.gain.value === 0) return;
     multiplayerCues[cue].forEach((frequency, index) => {
       const time = context.currentTime + index * .095;
       const tone = context.createOscillator();
@@ -702,7 +735,7 @@
       envelope.gain.setValueAtTime(.0001, time);
       envelope.gain.exponentialRampToValueAtTime(.055, time + .012);
       envelope.gain.exponentialRampToValueAtTime(.0001, time + .14);
-      tone.connect(envelope).connect(context.destination);
+      tone.connect(envelope).connect(effectsGain);
       tone.start(time);
       tone.stop(time + .15);
     });
