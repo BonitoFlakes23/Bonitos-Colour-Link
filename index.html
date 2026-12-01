@@ -131,6 +131,11 @@
   .match-panel.decision-needed > .controls { flex-basis: 100%; }
   #challenge, #pass { order: -1; }
   #pass:not(:disabled) { border-color: #8fe6ca; }
+  .cell.pending-placement .token { outline: 2px dashed #153e5e; outline-offset: 2px; }
+  #endTurn { order: -1; }
+  #emojiPicker { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  #emojiPicker button { padding: 3px 6px; }
+  #emojiToggle { padding-inline: 8px; }
 </style>
 </head>
 <body>
@@ -148,7 +153,8 @@
     <div class="room-bar panel" id="roomInfo" hidden>
       <label for="roomCode">Room code to share</label>
       <input id="roomCode" readonly size="10" spellcheck="false">
-      <button class="action primary" id="copyCode" type="button">Copy code</button>
+      <button class="action" id="copyCode" type="button">Copy code</button>
+      <button class="action primary" id="copyInvite" type="button">Copy invite link</button>
       <small id="roomSeat"></small>
       <small id="copyStatus" role="status"></small>
     </div>
@@ -169,6 +175,13 @@
               <option value="3">Best of 3</option>
             </select>
           </label>
+          <label class="field" id="timerPicker">Match timer
+            <select id="timerPreset">
+              <option value="standard">Standard · 2 min / 3 min</option>
+              <option value="quick">Quick · 1 min / 90 sec</option>
+              <option value="relaxed">Relaxed · 3 min / 5 min</option>
+            </select>
+          </label>
           <section id="layoutPicker">
             <label class="field">Board size
               <select id="sizeFilter"><option value="">All sizes</option></select>
@@ -179,7 +192,7 @@
             <div id="layoutPreview" role="img" aria-label="Board preview" hidden></div>
           </section>
           <label class="field" id="modePicker">Play mode
-            <select id="mode"><option value="local">Same device</option><option value="online">Online room</option></select>
+            <select id="mode"><option value="local">Same device</option><option value="online">Online room</option><option value="practice">Solo practice</option></select>
           </label>
           <label class="field" id="joinPicker" hidden>Join a friend's room
             <input id="roomInput" maxlength="10" autocomplete="off" placeholder="Room code">
@@ -191,6 +204,7 @@
             <button class="action" id="leaveRoom" hidden>Leave room</button>
             <button class="action primary" id="challenge" hidden>Challenge opponent</button>
             <button class="action" id="pass" hidden>Pass and place letters</button>
+            <button class="action primary" id="endTurn" hidden>End turn</button>
             <button class="action" id="undo" hidden>Undo placement</button>
             <button class="action" id="clear" hidden>Clear selected route</button>
             <button class="action" id="giveUp" hidden>Concede challenge</button>
@@ -199,8 +213,8 @@
           <p class="feedback" id="feedback" role="status"></p>
           <details>
             <summary>How to play</summary>
-            <p>Place any two letters within two minutes. You can place different letters or complete a matching pair. Each letter can appear at most twice. Dark squares are walls. When matching pairs exist, choose Challenge or Pass before your next placement turn.</p>
-            <p>The challenged player connects every matching pair. Single letters stay on the board as obstacles. Drag from a letter across adjacent squares, or click squares one at a time. You have three minutes to complete the next link. Move horizontally or vertically. Each route must use at least six squares, including the two letters. Routes cannot share squares or pass through other letters.</p>
+            <p>Place two letters, then select End turn. Select either new letter on the board to remove it before confirming. You can place different letters or complete a matching pair. Each letter can appear at most twice. Dark squares are walls. When matching pairs exist, choose Challenge or Pass before your next placement turn.</p>
+            <p>The challenged player connects every matching pair. Single letters stay on the board as obstacles. Drag from a letter across adjacent squares, or click squares one at a time. The match timer sets how long you have to complete the next link. Solo practice has no timer. Move horizontally or vertically. Each route must use at least six squares, including the two letters. Routes cannot share squares or pass through other letters.</p>
             <p>Select any square already on your current route to backtrack. Select a finished pair to edit it or clear its route. Empty squares may remain unused.</p>
             <p>Connect all pairs to win the round. If the solver runs out of time or concedes, the challenger wins the round. Best of 3 ends at two wins or three rounds. Best of 5 ends at three wins or five rounds. If fewer than two squares remain, the next player automatically challenges the last player to place a pair.</p>
             <p>Use clicks or taps, or use the arrow keys to move around the board and Enter or Space to select a square.</p>
@@ -226,8 +240,10 @@
         <ul id="messages" role="log" aria-label="Chat messages"></ul>
         <form id="chatForm">
           <input id="chatInput" aria-label="Message" maxlength="240" autocomplete="off" placeholder="Type a message" required>
+          <button class="action" id="emojiToggle" type="button" aria-label="Add emoji" aria-controls="emojiPicker" aria-expanded="false">😊</button>
           <button class="action" id="chatSend">Send</button>
         </form>
+        <div id="emojiPicker" role="group" aria-label="Choose an emoji" hidden></div>
         <p id="chatError" role="status"></p>
       </section>
       <button class="action primary" id="chatToggle" type="button" aria-controls="chat" aria-expanded="false" hidden>Chat</button>
@@ -238,7 +254,7 @@
   <h2>Paused</h2>
   <form method="dialog" class="controls"><button class="action primary">Resume</button></form>
 </dialog>
-<script src="./game-engine.js?v=series2"></script>
+<script src="./game-engine.js?v=play1"></script>
 <script>
   'use strict';
   const { size: defaultSize, layouts, letters, adjacent, makeMatch, act } = ColourLink;
@@ -247,7 +263,7 @@
   const ui = Object.fromEntries(
     ['board', 'lines', 'heading', 'status', 'boardPicker', 'preset', 'play', 'challenge',
       'undo', 'clear', 'giveUp', 'pause', 'pauseDialog', 'feedback', 'mode', 'modePicker',
-      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel'].map(id => [id, document.getElementById(id)])
+      'joinPicker', 'roomInput', 'roomInfo', 'joinRoom', 'backToSetup', 'leaveRoom', 'seat1', 'seat2', 'seatStatus1', 'seatStatus2', 'avatarPicker1', 'avatarPicker2', 'avatar1', 'avatar2', 'clock', 'letters', 'chat', 'messages', 'chatForm', 'chatInput', 'chatSend', 'chatError', 'boardName', 'roundLabel', 'score1', 'score2', 'pass', 'linkChecklist', 'layoutPicker', 'sizeFilter', 'layoutChoice', 'layoutPreview', 'seriesPicker', 'seriesLength', 'playArea', 'chatToggle', 'roomCode', 'roomSeat', 'copyCode', 'copyStatus', 'matchPanel', 'copyInvite', 'timerPicker', 'timerPreset', 'endTurn', 'emojiToggle', 'emojiPicker'].map(id => [id, document.getElementById(id)])
   );
   let state = { ...makeMatch('empty', { p1: 'fox', p2: 'panda' }), phase: 'setup', layout: 0, seenLayouts: [], board: Array(defaultSize ** 2).fill(null), deadline: null };
   for (const width of new Set(layouts.map(layout => layout.size))) {
@@ -367,7 +383,12 @@
   }
 
   function start() {
-    state = makeMatch(ui.preset.value, { p1: ui.avatar1.value, p2: ui.avatar2.value }, Date.now(), state, selectedLayout(), { p1: 0, p2: 0, round: 1, length: Number(ui.seriesLength.value) }, Number(ui.sizeFilter.value));
+    state = makeMatch(ui.mode.value === 'practice' ? 'xy' : ui.preset.value, { p1: ui.avatar1.value, p2: ui.avatar2.value }, Date.now(), state, selectedLayout(), { p1: 0, p2: 0, round: 1, length: Number(ui.seriesLength.value) }, Number(ui.sizeFilter.value), ui.timerPreset.value);
+    if (ui.mode.value === 'practice') {
+      state.practice = true;
+      state.phase = 'solve';
+      state.deadline = null;
+    }
     pickedLetter = '';
     update();
     cells.find(cell => !cell.disabled)?.focus();
@@ -405,11 +426,13 @@
     const over = state.phase === 'over';
     const setup = state.phase === 'setup';
     const deciding = placing && ColourLink.canChallenge(state);
-    const finishedSeries = over && ColourLink.seriesOver(state);
+    const practice = Boolean(state.practice);
+    const practiceSetup = setup && ui.mode.value === 'practice';
+    const finishedSeries = over && !practice && ColourLink.seriesOver(state);
     const p1 = state.series.p1;
     const p2 = state.series.p2;
     ui.roundLabel.hidden = setup;
-    ui.roundLabel.textContent = finishedSeries
+    ui.roundLabel.textContent = practice ? 'Solo practice' : finishedSeries
       ? (p1 === p2 ? 'Series drawn' : 'Player ' + (p1 > p2 ? 1 : 2) + ' wins the series')
       : 'Round ' + state.series.round + ' of ' + state.series.length;
     const layout = layouts[state.layout];
@@ -432,9 +455,12 @@
     ui.boardPicker.hidden = !setup && !(over && (!online || online.player === 1));
     ui.play.hidden = !setup && !(over && (!online || online.player === 1));
     ui.layoutPicker.hidden = ui.boardPicker.hidden;
-    ui.seriesPicker.hidden = !setup && !(finishedSeries && (!online || online.player === 1));
+    ui.boardPicker.hidden ||= practice;
+    ui.boardPicker.hidden ||= practiceSetup;
+    ui.timerPicker.hidden = practice || practiceSetup || (!setup && !(finishedSeries && (!online || online.player === 1)));
+    ui.seriesPicker.hidden = practice || practiceSetup || (!setup && !(finishedSeries && (!online || online.player === 1)));
     ui.play.disabled = ui.joinRoom.disabled = connecting;
-    ui.play.textContent = over ? (finishedSeries ? 'New series' : 'Next round') : onlineSetup ? 'Create room' : 'Play';
+    ui.play.textContent = practice && over ? 'Next puzzle' : practiceSetup ? 'Start practice' : over ? (finishedSeries ? 'New series' : 'Next round') : onlineSetup ? 'Create room' : 'Play';
     const showingChat = Boolean(online?.ready);
     ui.chat.hidden = ui.chatToggle.hidden = !showingChat;
     ui.playArea.classList.toggle('with-chat', showingChat);
@@ -456,7 +482,7 @@
         image.src = source;
         image.alt = portraits[key] + ' portrait';
       }
-      ui['score' + player].hidden = setup;
+      ui['score' + player].hidden = setup || practice;
       ui['score' + player].textContent = state.series['p' + player] + ' round wins';
       const current = (placing || solving) && canStart() && state.player === player;
       ui['seat' + player].classList.toggle('current', current);
@@ -466,21 +492,25 @@
     ui.challenge.hidden = ui.pass.hidden = !deciding;
     ui.pass.disabled = !canMove;
     ui.challenge.disabled = !canMove || !ColourLink.canChallenge(state);
-    ui.undo.hidden = !placing || state.pending === null;
+    ui.undo.hidden = !placing || !state.pending.length;
+    ui.endTurn.hidden = !placing || state.pending.length !== 2;
+    ui.endTurn.disabled = !canMove;
     ui.undo.disabled = !canMove;
     ui.pause.hidden = Boolean(online) || (!placing && !solving);
     ui.clear.hidden = ui.giveUp.hidden = !solving;
     ui.clear.disabled = !canMove || !state.active;
     ui.giveUp.disabled = !canMove;
+    if (practice) ui.giveUp.hidden = ui.pause.hidden = true;
     ui.heading.textContent = placing ? 'Player ' + state.player + ' to place'
       : solving ? 'Player ' + state.player + ' to solve'
       : over ? (state.winner ? 'Player ' + state.winner + ' wins' : 'Draw') : 'Set up a match';
+    if (practice) ui.heading.textContent = over ? 'Puzzle complete' : 'Link X and Y';
     if (online && !online.ready) {
       ui.heading.textContent = 'Waiting for Player 2';
       ui.status.textContent = 'Share the room code with your opponent.';
     } else if (placing) {
-      const remaining = state.pending === null ? 2 : 1;
-      ui.status.textContent = deciding ? (canMove ? 'Choose Challenge opponent or Pass and place letters.' : 'Waiting for Player ' + state.player + ' to challenge or pass.') : remaining === 1 ? 'Place one more letter.'
+      const remaining = 2 - state.pending.length;
+      ui.status.textContent = deciding ? (canMove ? 'Choose Challenge opponent or Pass and place letters.' : 'Waiting for Player ' + state.player + ' to challenge or pass.') : remaining === 0 ? 'Select End turn to confirm, or click either new letter to remove it.' : remaining === 1 ? 'Place one more letter.'
         : 'Pick a letter to place. You can choose a different letter for your second square.';
     } else if (solving) {
       const links = ColourLink.linkLetters(state);
@@ -488,12 +518,16 @@
       ui.status.textContent = connected + ' of ' + links.length + ' pairs connected. '
         + (state.active ? 'Selected: ' + state.active + '.' : 'Select a letter to start.');
     } else if (over) {
-      ui.status.textContent = state.result + (online?.player === 2 ? ' Player 1 can start a rematch.' : '');
+      const links = ColourLink.linkLetters(state);
+      const connected = links.filter(letter => ColourLink.complete(state, letter)).length;
+      const recap = links.length ? ' ' + connected + ' of ' + links.length + ' pairs linked.' : '';
+      const score = practice ? '' : ' Score: ' + p1 + '–' + p2 + '.';
+      ui.status.textContent = state.result + recap + score + (online?.player === 2 ? ' Player 1 can start a rematch.' : '');
     } else {
-      ui.status.textContent = onlineSetup ? 'Create a room or enter your opponent’s code.' : setupStatus;
+      ui.status.textContent = onlineSetup ? 'Create a room or enter your opponent’s code.' : practiceSetup ? 'Solve a prebuilt X and Y board at your own pace.' : setupStatus;
     }
-    ui.linkChecklist.hidden = !solving;
-    if (solving) {
+    ui.linkChecklist.hidden = !solving && !(over && Object.keys(state.routes).length);
+    if (!ui.linkChecklist.hidden) {
       ui.linkChecklist.replaceChildren(...ColourLink.linkLetters(state).map(letter => {
         const chip = document.createElement('span');
         const done = ColourLink.complete(state, letter);
@@ -515,6 +549,7 @@
     cells.forEach((cell, index) => {
       const letter = state.board[index];
       const routeLetter = Object.entries(state.routes).find(([, path]) => path.includes(index))?.[0];
+      cell.classList.toggle('pending-placement', state.pending.includes(index));
       cell.classList.toggle('wall', letter === '#');
       cell.classList.toggle('outside', letter === '#' && layout.silhouette);
       cell.disabled = letter === '#' || !canMove || deciding || (!placing && !solving);
@@ -558,7 +593,7 @@
   }
 
   function backend() {
-    backendPromise ??= import('./firebase-rooms.mjs?v=series2')
+    backendPromise ??= import('./firebase-rooms.mjs?v=play1')
       .then(module => module.openRooms())
       .catch(error => {
         backendPromise = null;
@@ -580,7 +615,7 @@
     if (!player) throw Error('This browser does not have a seat in that room.');
     const session = { code, player, revision: -1 };
     online = session;
-    try { sessionStorage.setItem('colourLinkFirebaseRoomV5', code); } catch {}
+    try { sessionStorage.setItem('colourLinkFirebaseRoomV6', code); } catch {}
     applySnapshot(data);
     unsubscribeChat = rooms.watchChat(code, messages => {
       if (online !== session) return;
@@ -618,7 +653,7 @@
     update();
     try {
       const rooms = await backend();
-      const session = joining ? await rooms.join(code, ui.avatar2.value) : await rooms.create(ui.preset.value, ui.avatar1.value, selectedLayout(), Number(ui.sizeFilter.value), Number(ui.seriesLength.value));
+      const session = joining ? await rooms.join(code, ui.avatar2.value) : await rooms.create(ui.preset.value, ui.avatar1.value, selectedLayout(), Number(ui.sizeFilter.value), Number(ui.seriesLength.value), ui.timerPreset.value);
       trackRoom(rooms, session.code, session.data);
     } catch (error) {
       update(roomError(error));
@@ -649,10 +684,11 @@
     unsubscribeChat = null;
     ui.messages.replaceChildren();
     ui.chatInput.value = ui.chatError.textContent = '';
+    closeEmojiPicker();
     unsubscribe?.();
     unsubscribe = null;
     online = null;
-    try { sessionStorage.removeItem('colourLinkFirebaseRoomV5'); } catch {}
+    try { sessionStorage.removeItem('colourLinkFirebaseRoomV6'); } catch {}
     resetToSetup(message);
   }
 
@@ -667,8 +703,10 @@
 
   ui.mode.addEventListener('change', () => update());
   ui.play.addEventListener('click', () => {
-    const settings = { preset: ui.preset.value, layout: selectedLayout(), width: Number(ui.sizeFilter.value), length: Number(ui.seriesLength.value) };
+    const settings = { preset: ui.preset.value, layout: selectedLayout(), width: Number(ui.sizeFilter.value), length: Number(ui.seriesLength.value),
+      timer: state.phase === 'over' && !ColourLink.seriesOver(state) ? state.timer : ui.timerPreset.value };
     if (online) return void sendAction('restart', settings);
+    if (state.practice) return start();
     if (state.phase === 'over') {
       const room = { match: state };
       act(room, 1, { type: 'restart', ...settings });
@@ -700,6 +738,7 @@
   });
   ui.challenge.addEventListener('click', () => perform('challenge'));
   ui.pass.addEventListener('click', () => perform('pass'));
+  ui.endTurn.addEventListener('click', () => perform('endTurn'));
   ui.undo.addEventListener('click', () => perform('undo'));
   ui.clear.addEventListener('click', () => perform('clear'));
   ui.giveUp.addEventListener('click', () => perform('concede'));
@@ -737,21 +776,63 @@
     if (open) ui.chatInput.focus();
   });
 
-  ui.copyCode.addEventListener('click', async () => {
+  function inviteUrl(code) {
+    const url = new URL(location.href);
+    url.searchParams.set('room', code);
+    return url.href;
+  }
+
+  async function copyRoomText(invite) {
     const code = online?.code;
     if (!code || online.ready) return;
+    const value = invite ? inviteUrl(code) : code;
     try {
-      await navigator.clipboard.writeText(code);
-      if (online?.code === code) ui.copyStatus.textContent = 'Copied!';
+      await navigator.clipboard.writeText(value);
+      if (online?.code === code) ui.copyStatus.textContent = invite ? 'Invite link copied!' : 'Code copied!';
     } catch {
       if (online?.code !== code) return;
-      ui.roomCode.focus();
-      ui.roomCode.select();
-      let copied = false;
-      try { copied = document.execCommand('copy'); } catch {}
-      ui.copyStatus.textContent = copied ? 'Copied!' : 'Code selected. Press Ctrl+C or use Copy.';
+      if (invite) window.prompt('Copy this invite link:', value);
+      else {
+        ui.roomCode.focus();
+        ui.roomCode.select();
+        ui.copyStatus.textContent = 'Code selected. Press Ctrl+C or use Copy.';
+      }
     }
+  }
+
+  ui.copyCode.addEventListener('click', () => copyRoomText(false));
+  ui.copyInvite.addEventListener('click', () => copyRoomText(true));
+
+  function closeEmojiPicker() {
+    ui.emojiPicker.hidden = true;
+    ui.emojiToggle.setAttribute('aria-expanded', 'false');
+  }
+
+  ui.emojiToggle.addEventListener('click', () => {
+    ui.emojiPicker.hidden = !ui.emojiPicker.hidden;
+    ui.emojiToggle.setAttribute('aria-expanded', String(!ui.emojiPicker.hidden));
   });
+  for (const [emoji, label] of [['😀', 'Smile'], ['😂', 'Laugh'], ['😮', 'Surprised'],
+      ['🤔', 'Thinking'], ['😅', 'Grinning with sweat'], ['🎉', 'Celebrate'],
+      ['👍', 'Thumbs up'], ['👋', 'Wave'], ['❤️', 'Heart'], ['🔥', 'Fire'],
+      ['👏', 'Clap'], ['😎', 'Cool']]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'action';
+    button.textContent = emoji;
+    button.setAttribute('aria-label', label);
+    button.addEventListener('click', () => {
+      const field = ui.chatInput;
+      const start = field.selectionStart;
+      const end = field.selectionEnd;
+      if (!field.readOnly && field.value.length - (end - start) + emoji.length <= field.maxLength) {
+        field.setRangeText(emoji, start, end, 'end');
+      }
+      closeEmojiPicker();
+      field.focus();
+    });
+    ui.emojiPicker.append(button);
+  }
 
   ui.chatForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -854,7 +935,8 @@
   async function restoreRoom() {
     if (location.protocol === 'file:') return;
     let code;
-    try { code = sessionStorage.getItem('colourLinkFirebaseRoomV5'); } catch {}
+    try { code = sessionStorage.getItem('colourLinkFirebaseRoomV6'); } catch {}
+    if (invitedRoom && code !== invitedRoom) return;
     if (!code) return;
     connecting = true;
     ui.mode.value = 'online';
@@ -870,6 +952,13 @@
     }
   }
 
+  const invitedRoom = new URLSearchParams(location.search).get('room')?.toUpperCase();
+  if (/^[0-9A-F]{10}$/.test(invitedRoom ?? '')) {
+    ui.mode.value = 'online';
+    ui.roomInput.value = invitedRoom;
+    update();
+    ui.joinRoom.focus();
+  }
   restoreRoom();
 </script>
 <script>
